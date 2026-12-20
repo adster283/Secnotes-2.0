@@ -1,0 +1,143 @@
+name: Security & Build Checks
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: CodeQL (JavaScript)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+
+  test-and-audit:
+    name: Unit Tests, Static Security Audit & Builds
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Hugo Extended
+        uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: "0.147.9"
+          extended: true
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Static XSS & Hardcoded-Origin Audit
+        run: |
+          set -euo pipefail
+          echo "Checking for unsafe DOM sinks in assets/js/ (excluding vendor/)..."
+          if grep -rnE "\.(innerHTML|outerHTML)\b|insertAdjacentHTML|document\.write" assets/js/ --exclude-dir=vendor; then
+            echo "FAIL: Unsafe DOM sink found!"
+            exit 1
+          fi
+          echo "Checking for external CDN references (cdn.jsdelivr.net)..."
+          if grep -rn "cdn\.jsdelivr\.net" layouts/ assets/ static/ worker/; then
+            echo "FAIL: External CDN reference found!"
+            exit 1
+          fi
+          echo "Checking for hardcoded legacy origins..."
+          if grep -rnE "adster283\.github\.io|cloudflare-perfectly165\.workers\.dev" worker/ assets/js/ layouts/ static/_headers hugo.yaml --exclude-dir=vendor; then
+            echo "FAIL: Hardcoded origin found!"
+            exit 1
+          fi
+          echo "PASS: Static security audit clean."
+
+      - name: Run Automated Test Suite
+        run: npm test
+
+      - name: Build Hugo Static Site
+        run: hugo --gc --minify
+
+      - name: Dry-Run Cloudflare Worker Bundle
+        run: node ./node_modules/wrangler/bin/wrangler.js deploy --dry-run
+
+  go-security-and-tests:
+    name: Go Stdlib Security Checks, Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Hugo Extended
+        uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: "0.147.9"
+          extended: true
+
+      - name: Build Hugo Static Site (required for embed.FS)
+        run: hugo --gc --minify
+
+      - name: Setup Go 1.24
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Verify Zero Third-Party Runtime Dependencies
+        run: |
+          set -euo pipefail
+          if grep -q '^require' go.mod; then
+            echo "FAIL: go.mod must have zero third-party runtime dependencies!"
+            exit 1
+          fi
+          echo "PASS: Pure Go standard library verified."
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run go test -race
+        run: go test -race -v ./...
+
+      - name: Build Static Binary (CGO_ENABLED=0)
+        run: CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /tmp/secnotes ./cmd/secnotes
+
+      - name: Run govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+  container-scan:
+    name: Docker Build & Trivy Vulnerability Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Hardened Container Image
+        run: docker build -t secnotes-2.0:ci .
+
+      - name: Run Trivy Container Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: secnotes-2.0:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
