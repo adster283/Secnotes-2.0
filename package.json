@@ -5,11 +5,11 @@
   "description": "1-Click Cloudflare threat radar, privacy-first SOC workbench, and zero-knowledge E2EE team sync.",
   "type": "module",
   "scripts": {
-    "build": "hugo --gc --minify",
+    "build": "hugo --gc --minify --cleanDestinationDir",
     "dev": "node ./node_modules/wrangler/bin/wrangler.js dev",
     "test": "node ./node_modules/vitest/vitest.mjs run",
     "test:watch": "node ./node_modules/vitest/vitest.mjs",
-    "dry-run": "hugo --gc --minify && node ./node_modules/wrangler/bin/wrangler.js deploy --dry-run"
+    "dry-run": "hugo --gc --minify --cleanDestinationDir && node ./node_modules/wrangler/bin/wrangler.js deploy --dry-run"
   },
   "devDependencies": {
     "mermaid": "^11.4.0",

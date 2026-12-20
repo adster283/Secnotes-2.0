@@ -23,6 +23,126 @@
     return /^CVE-\d{4}-\d{4,7}$/i.test(String(id || ""));
   }
 
+  function getProductFamily(product) {
+    const raw = String(product || "").trim();
+    if (!raw) return "";
+    const stripped = raw
+      .replace(/:\d+(?:\.\d+)*[a-z0-9.-]*$/i, "")
+      .replace(/\s+(?:v?\d+(?:\.\d+)*[a-z0-9.-]*)$/i, "")
+      .trim();
+    return stripped || raw;
+  }
+
+  function buildAdvisoryBundleCard(group, showFreshOnly) {
+    const { el } = D();
+    const sorted = [...group].sort((a, b) => String(b.publishedAt || "").localeCompare(String(a.publishedAt || "")));
+    const lead = sorted[0];
+    const anyFresh = sorted.some((a) => a.isFresh48h);
+    const hidden = Boolean(showFreshOnly && !anyFresh);
+    const tier = lead.infraTier || (lead.isCloud ? "cloud" : "");
+    const advInfo = advBadgeInfo(lead);
+    const vendor = lead.vendor || lead.vendorProject || "";
+    const family = getProductFamily(lead.product || "") || lead.product || "";
+    const maxCvss = sorted.reduce((m, a) => Math.max(m, Number(a.cvssScore || 0)), 0);
+    const versionChips = Array.from(new Set(sorted.map((a) => a.product || a.cveID || a.id).filter(Boolean))).slice(0, 8);
+
+    const ids = [
+      el("span", { class: `badge ${advInfo.cls}` }, advInfo.text),
+      el("span", { class: "badge badge-cyan" }, `×${sorted.length} versions`)
+    ];
+    if (maxCvss > 0) {
+      ids.push(el("span", { class: `badge ${maxCvss >= 9 ? "badge-danger" : maxCvss >= 7 ? "badge-warn" : "badge-muted"}` }, `CVSS up to ${maxCvss.toFixed(1)}`));
+    }
+    if (lead.infraMatched && lead.infraLabel) {
+      ids.push(el("span", { class: `badge badge-infra-${lead.infraTier}` }, lead.infraLabel));
+    } else if (lead.isCloud) {
+      ids.push(el("span", { class: "badge badge-infra-cloud" }, "☁ CLOUD"));
+    }
+    ids.push(el("span", { class: `badge age-pill${anyFresh ? " age-48h" : " is-hidden"}`, dataset: { ageTs: lead.publishedAt || "", ageFallback: anyFresh ? "true" : "false" } }, anyFresh ? "NEW <48H" : ""));
+
+    const childrenBox = el("div", { class: "radar-bundle-children is-hidden" },
+      ...sorted.map((a) => {
+        const subId = a.cveID || a.id;
+        return el("div", { class: "radar-bundle-row" },
+          el("div", { class: "radar-bundle-row-main" },
+            a.product ? el("span", { class: "vp-product-pill" }, truncate(a.product, 32)) : null,
+            a.cveID ? el("a", { class: "kev-cve", href: `/cve/?id=${encodeURIComponent(a.cveID)}` }, a.cveID) : null,
+            el("a", { href: a.url, target: "_blank", rel: "noopener noreferrer", class: "radar-bundle-link" }, a.title || subId)
+          ),
+          el("div", { class: "radar-bundle-row-actions" },
+            el("button", {
+              type: "button",
+              class: "badge badge-muted brief-copy-pill",
+              dataset: {
+                briefTrigger: "",
+                briefKind: "ncsc",
+                briefCve: a.cveID || "",
+                briefTitle: a.title || "",
+                briefAffected: `${vendor} / ${a.product || ""}`,
+                briefSummary: a.summary || "",
+                briefUrl: a.url || "",
+                briefDate: a.date || "",
+                briefInfra: a.infraLabel || "",
+                ...(a.huntMatched ? { briefTplUrl: a.huntUrl, briefTplLabel: a.huntLabel } : {})
+              }
+            }, "📋 Brief")
+          )
+        );
+      })
+    );
+
+    const toggleBtn = el("button", {
+      type: "button",
+      class: "mini-tab radar-bundle-toggle",
+      "aria-expanded": "false"
+    }, `▸ Show all ${sorted.length} advisories`);
+    toggleBtn.addEventListener("click", () => {
+      const expanded = !childrenBox.classList.contains("is-hidden");
+      childrenBox.classList.toggle("is-hidden", expanded);
+      toggleBtn.setAttribute("aria-expanded", expanded ? "false" : "true");
+      toggleBtn.textContent = expanded ? `▸ Show all ${sorted.length} advisories` : `▾ Hide ${sorted.length} advisories`;
+    });
+
+    const leadItemId = lead.cveID || lead.id;
+    return el("div", {
+      class: `radar-item kev-home-item kev-item-ncsc radar-bundle-card${tier ? ` infra-tier-${tier}` : ""}${hidden ? " is-hidden" : ""}`,
+      dataset: {
+        itemId: leadItemId,
+        fresh: anyFresh ? "true" : "false",
+        ncsc: "true",
+        advKind: lead.advisoryKind || "vendor",
+        infra: lead.infraMatched ? lead.infraTier : "none",
+        cloud: lead.isCloud ? "true" : "false",
+        vendor: lead.vendorKey || "",
+        vendorLabel: vendor,
+        product: family,
+        untagged: (!vendor && !family) ? "true" : "false",
+        browser: "false"
+      }
+    },
+      el("div", { class: "radar-item-top" },
+        el("div", { class: "radar-item-ids" }, ids),
+        el("span", { class: "radar-date-wrap" },
+          el("span", { class: "radar-date" }, `Issued ${lead.date || ""}`),
+          el("button", { type: "button", class: "card-silence-btn", title: "Silence lead advisory", "aria-label": "Silence advisory", dataset: { quickSilence: leadItemId, silenceVendor: vendor, silenceTitle: truncate(lead.title, 90) } }, "🔇"),
+          vendor ? el("button", { type: "button", class: "card-silence-btn card-silence-vendor", title: `Silence all ${vendor} CVEs & advisories`, "aria-label": `Silence vendor ${vendor}`, dataset: { quickSilenceVendor: vendor } }, "🚫 Vendor") : null
+        )
+      ),
+      vendor ? el("div", { class: "vp-pills" },
+        el("button", { type: "button", class: `vp-vendor-pill${tier ? ` vp-tier-${tier}` : ""}`, dataset: { vendorPick: lead.vendorKey || "" }, title: `Filter dashboard to ${vendor}` }, vendor),
+        family && family.toLowerCase() !== vendor.toLowerCase()
+          ? el("span", { class: "vp-product-pill", title: family }, truncate(family, 36))
+          : null,
+        ...versionChips.map((vc) => el("span", { class: "badge badge-muted radar-bundle-chip" }, truncate(vc, 22)))
+      ) : null,
+      el("div", { class: "radar-item-vendor" },
+        el("strong", null, `${vendor} — ${family || "Multiple"} (${sorted.length} related advisories on ${lead.date || "same day"})`)
+      ),
+      el("div", { class: "radar-bundle-bar" }, toggleBtn),
+      childrenBox
+    );
+  }
+
   function epssClass(val) {
     const n = Number(val);
     if (!Number.isFinite(n) || n <= 0) return "epss-na";
@@ -407,14 +527,44 @@
     if (kevBadge) kevBadge.textContent = freshKevs.length + freshAdv.length > 0 ? `${freshKevs.length + freshAdv.length} IN 48H` : "MULTI-SOURCE";
     if (kevPanel) {
       const showFreshOnly = freshKevs.length > 0;
+      // Group multi-version vendor advisories (e.g., Red Hat PHP 8.1/8.2/8.3 on same day)
+      const bundleBuckets = new Map();
+      const advEntries = [];
+      for (const a of advisories) {
+        const fam = getProductFamily(a.product || "").toLowerCase();
+        const canBundle = a.advisoryKind === "vendor" && a.vendorKey && fam && a.date;
+        if (canBundle) {
+          const bKey = `${a.vendorKey}|${fam}|${a.date}`;
+          if (!bundleBuckets.has(bKey)) {
+            const arr = [];
+            bundleBuckets.set(bKey, arr);
+            advEntries.push({ kind: "bundle-slot", bKey, ts: a.publishedAt || "", arr });
+          }
+          const bucket = bundleBuckets.get(bKey);
+          bucket.push(a);
+        } else {
+          advEntries.push({ kind: "ncsc", ts: a.publishedAt || "", item: a });
+        }
+      }
+      const normalizedAdvEntries = advEntries.map((e) => {
+        if (e.kind !== "bundle-slot") return e;
+        if (e.arr.length >= 2) {
+          const latestTs = e.arr.reduce((mx, x) => String(x.publishedAt || "") > mx ? String(x.publishedAt || "") : mx, "");
+          return { kind: "bundle", ts: latestTs, items: e.arr };
+        }
+        return { kind: "ncsc", ts: e.arr[0].publishedAt || "", item: e.arr[0] };
+      });
+
       const combined = [
-        ...advisories.map((a) => ({ kind: "ncsc", ts: a.publishedAt || "", item: a })),
+        ...normalizedAdvEntries,
         ...kevs.slice(0, 35).map((v) => ({ kind: "kev", ts: v.publishedAt || "", item: v }))
       ].sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
 
       const listEl = el("div", { class: "radar-list" });
       for (const entry of combined) {
-        listEl.appendChild(entry.kind === "ncsc" ? buildAdvisoryCard(entry.item, showFreshOnly) : buildKevCard(entry.item, showFreshOnly));
+        if (entry.kind === "bundle") listEl.appendChild(buildAdvisoryBundleCard(entry.items, showFreshOnly));
+        else if (entry.kind === "ncsc") listEl.appendChild(buildAdvisoryCard(entry.item, showFreshOnly));
+        else listEl.appendChild(buildKevCard(entry.item, showFreshOnly));
       }
       const notice = !showFreshOnly
         ? el("div", { class: "panel-notice" }, `No new CISA KEV entries in the last 48 hours. Showing latest drops & advisories:`)

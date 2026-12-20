@@ -404,4 +404,63 @@ describe("Frontend Regression Checks (Script Order, CVE Lookup, KQL Builder, TV 
     expect(docsSrc).toContain("30-Minute Freshness & Auto-Refresh");
     expect(docsSrc).not.toContain("refreshes every 60 minutes");
   });
+
+  it("removes the Projects section from nav, home, and index.json", () => {
+    const hugoCfg = readFile("hugo.yaml");
+    expect(hugoCfg).not.toContain("/projects/");
+    expect(hugoCfg).not.toContain("name: Projects");
+
+    const home = readFile("layouts/index.html");
+    expect(home).not.toContain("$projectPages");
+    expect(home).not.toContain("&amp; Projects");
+
+    const idxJson = readFile("layouts/index.json");
+    expect(idxJson).not.toContain('eq .Section "projects"');
+
+    expect(fs.existsSync(path.join(ROOT, "content/projects"))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT, "layouts/projects"))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT, "archetypes/projects.md"))).toBe(false);
+  });
+
+  it("uses fixed external lookup URLs across Worker and frontend tools", () => {
+    const workerIntel = readFile("worker/intel.js");
+    expect(workerIntel).toContain("https://crt.sh/?q=${encHost}");
+    expect(workerIntel).toContain("https://otx.alienvault.com/indicator/${otxType}/${enc}");
+    expect(workerIntel).toContain("https://metadefender.opswat.com/results/file/${enc}/hash/overview");
+    expect(workerIntel).toContain("https://bazaar.abuse.ch/browse.php?search=${mbQ}");
+    expect(workerIntel).toContain("https://www.virustotal.com/gui/url/${urlHash}");
+    expect(workerIntel).toContain("https://app.any.run/submissions/?query=");
+    expect(workerIntel).not.toContain("https://otx.alienvault.com/indicator/ip/${enc}");
+
+    const certJs = readFile("assets/js/tool-cert-recon.js");
+    expect(certJs).toContain("https://crt.sh/?q=${dEnc}");
+    expect(certJs).not.toContain("https://crt.sh/?q=%25.${dEnc}");
+
+    const cveJs = readFile("assets/js/cve-lookup.js");
+    expect(cveJs).toContain("https://viz.greynoise.io/query?gnql=");
+
+    const ipJs = readFile("assets/js/tool-ip-domain.js");
+    expect(ipJs).toContain("/results/file/${enc}/hash/overview");
+    expect(ipJs).toContain("https://crt.sh/?q=${enc}");
+  });
+
+  it("bundles multi-version vendor advisories and upgrades Email DNS auditor with info drawers & RBL guard", () => {
+    const radarSrc = readFile("assets/js/radar-client.js");
+    expect(radarSrc).toContain("function getProductFamily(");
+    expect(radarSrc).toContain("function buildAdvisoryBundleCard(");
+    expect(radarSrc).toContain("radar-bundle-children");
+
+    const dnsSrc = readFile("assets/js/tool-email-dns.js");
+    expect(dnsSrc).toContain("127.255.255.254");
+    expect(dnsSrc).toContain("Resolver blocked (public DoH)");
+    expect(dnsSrc).toContain("EITHER SPF OR DKIM");
+    expect(dnsSrc).toContain("buildInfoButtonAndDrawer");
+    expect(dnsSrc).toContain("Check Threat Feeds (/api/intel)");
+    expect(dnsSrc).toContain("RECORD_GUIDES");
+    expect(dnsSrc).toContain("/guides/everything-email/02-email-authentication-spf-dkim-dmarc/");
+
+    const maintDoc = readFile("SECURITY-MAINTENANCE.md");
+    expect(maintDoc).toContain("Dependabot");
+    expect(maintDoc).toContain("govulncheck");
+  });
 });

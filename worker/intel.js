@@ -21,7 +21,8 @@ import {
   isPrivateIp,
   isValidPublicDomain,
   safeFetch,
-  safeFetchJson
+  safeFetchJson,
+  sha256Hex
 } from "./security.js";
 
 const POPULAR_DOMAINS = new Set([
@@ -340,22 +341,32 @@ function parseRdapSummary(rdap, isIp) {
   };
 }
 
-function buildExternalTriageLinks(type, indicator, hostname = "") {
+function hashPrefixQuery(hash) {
+  const h = String(hash || "").trim().toLowerCase();
+  if (h.length === 64) return `sha256:${h}`;
+  if (h.length === 40) return `sha1:${h}`;
+  if (h.length === 32) return `md5:${h}`;
+  return h;
+}
+
+async function buildExternalTriageLinks(type, indicator, hostname = "") {
   const enc = encodeURIComponent(indicator);
   const host = hostname || indicator;
   const encHost = encodeURIComponent(host);
   if (type === "hash") {
+    const mbQ = encodeURIComponent(hashPrefixQuery(indicator));
     return [
       { id: "virustotal", name: "VirusTotal", url: `https://www.virustotal.com/gui/file/${enc}`, kind: "Multi-AV" },
-      { id: "malwarebazaar", name: "MalwareBazaar", url: `https://bazaar.abuse.ch/browse.php?search=${enc}`, kind: "Samples" },
-      { id: "metadefender", name: "MetaDefender", url: `https://metadefender.opswat.com/results/hash/${enc}`, kind: "Multi-AV" },
+      { id: "malwarebazaar", name: "MalwareBazaar", url: `https://bazaar.abuse.ch/browse.php?search=${mbQ}`, kind: "Samples" },
+      { id: "metadefender", name: "MetaDefender", url: `https://metadefender.opswat.com/results/file/${enc}/hash/overview`, kind: "Multi-AV" },
       { id: "joesandbox", name: "Joe Sandbox", url: `https://www.joesandbox.com/search?q=${enc}`, kind: "Sandbox" },
       { id: "hybridanalysis", name: "Hybrid Analysis", url: `https://www.hybrid-analysis.com/search?query=${enc}`, kind: "Sandbox" },
-      { id: "anyrun", name: "ANY.RUN", url: `https://app.any.run/submissions/#filehash:${enc}`, kind: "Sandbox" },
+      { id: "anyrun", name: "ANY.RUN", url: `https://app.any.run/submissions/?query=${encodeURIComponent(`#filehash:${indicator}`)}`, kind: "Sandbox" },
       { id: "otx", name: "AlienVault OTX", url: `https://otx.alienvault.com/indicator/file/${enc}`, kind: "Threat Intel" }
     ];
   }
   if (type === "ip") {
+    const otxType = String(indicator).includes(":") ? "IPv6" : "IPv4";
     return [
       { id: "ipinfo", name: "IPinfo", url: `https://ipinfo.io/${enc}`, kind: "Geo / ASN" },
       { id: "abuseipdb", name: "AbuseIPDB", url: `https://www.abuseipdb.com/check/${enc}`, kind: "Reputation" },
@@ -364,28 +375,39 @@ function buildExternalTriageLinks(type, indicator, hostname = "") {
       { id: "shodan", name: "Shodan", url: `https://www.shodan.io/host/${enc}`, kind: "Ports / CVEs" },
       { id: "urlscan", name: "URLScan.io", url: `https://urlscan.io/search/#ip:${enc}`, kind: "Web Scans" },
       { id: "talos", name: "Cisco Talos", url: `https://talosintelligence.com/reputation_center/lookup?search=${enc}`, kind: "Reputation" },
-      { id: "otx", name: "AlienVault OTX", url: `https://otx.alienvault.com/indicator/ip/${enc}`, kind: "Threat Intel" }
+      { id: "otx", name: "AlienVault OTX", url: `https://otx.alienvault.com/indicator/${otxType}/${enc}`, kind: "Threat Intel" }
     ];
   }
+  let vtUrl = `https://www.virustotal.com/gui/domain/${encHost}`;
+  if (type === "url") {
+    try {
+      const urlHash = await sha256Hex(indicator);
+      if (urlHash) vtUrl = `https://www.virustotal.com/gui/url/${urlHash}`;
+    } catch {}
+  }
   return [
-    { id: "virustotal", name: "VirusTotal", url: type === "url" ? `https://www.virustotal.com/gui/search/${enc}` : `https://www.virustotal.com/gui/domain/${encHost}`, kind: "Multi-Engine" },
+    { id: "virustotal", name: "VirusTotal", url: vtUrl, kind: "Multi-Engine" },
     { id: "urlscan", name: "URLScan.io", url: `https://urlscan.io/search/#domain:${encHost}`, kind: "Screenshots" },
     { id: "otx", name: "AlienVault OTX", url: `https://otx.alienvault.com/indicator/domain/${encHost}`, kind: "Threat Intel" },
     { id: "urlhaus", name: "URLhaus", url: `https://urlhaus.abuse.ch/browse.php?search=${encHost}`, kind: "Malware URLs" },
-    { id: "shodan", name: "Shodan", url: `https://www.shodan.io/search?query=hostname:${encHost}`, kind: "Exposed Hosts" },
+    { id: "shodan", name: "Shodan", url: `https://www.shodan.io/search?query=${encodeURIComponent(`hostname:${host}`)}`, kind: "Exposed Hosts" },
     { id: "talos", name: "Cisco Talos", url: `https://talosintelligence.com/reputation_center/lookup?search=${encHost}`, kind: "Reputation" },
-    { id: "crtsh", name: "crt.sh CT", url: `https://crt.sh/?q=%25.${encHost}`, kind: "Certificates" }
+    { id: "crtsh", name: "crt.sh CT", url: `https://crt.sh/?q=${encHost}`, kind: "Certificates" }
   ];
 }
 
 async function queryVirusTotal(type, indicator, apiKey) {
-  const fallbackUrl = type === "hash"
-    ? `https://www.virustotal.com/gui/file/${encodeURIComponent(indicator)}`
-    : type === "ip"
-      ? `https://www.virustotal.com/gui/ip-address/${encodeURIComponent(indicator)}`
-      : type === "url"
-        ? `https://www.virustotal.com/gui/search/${encodeURIComponent(indicator)}`
-        : `https://www.virustotal.com/gui/domain/${encodeURIComponent(indicator)}`;
+  let fallbackUrl = `https://www.virustotal.com/gui/domain/${encodeURIComponent(indicator)}`;
+  if (type === "hash") {
+    fallbackUrl = `https://www.virustotal.com/gui/file/${encodeURIComponent(indicator)}`;
+  } else if (type === "ip") {
+    fallbackUrl = `https://www.virustotal.com/gui/ip-address/${encodeURIComponent(indicator)}`;
+  } else if (type === "url") {
+    try {
+      const urlHash = await sha256Hex(indicator);
+      if (urlHash) fallbackUrl = `https://www.virustotal.com/gui/url/${urlHash}`;
+    } catch {}
+  }
 
   if (!apiKey) return { status: "unconfigured", data: null, fallbackUrl, note: "Add VIRUSTOTAL_API_KEY secret for live multi-AV stats." };
 
@@ -621,7 +643,7 @@ async function queryIpGeoAsn(ip, ipinfoToken) {
 }
 
 async function queryMetaDefenderHash(hash, apiKey) {
-  const fallbackUrl = `https://metadefender.opswat.com/results/hash/${encodeURIComponent(hash)}`;
+  const fallbackUrl = `https://metadefender.opswat.com/results/file/${encodeURIComponent(hash)}/hash/overview`;
   if (!apiKey) return { status: "unconfigured", data: null, fallbackUrl, note: "Optional backup Multi-AV (add METADEFENDER_API_KEY)." };
 
   const res = await safeFetchJson(
@@ -654,7 +676,7 @@ async function queryMetaDefenderHash(hash, apiKey) {
 }
 
 async function queryMalwareBazaarHash(hash, authKey) {
-  const fallbackUrl = `https://bazaar.abuse.ch/browse.php?search=${encodeURIComponent(hash)}`;
+  const fallbackUrl = `https://bazaar.abuse.ch/browse.php?search=${encodeURIComponent(hashPrefixQuery(hash))}`;
   if (!authKey) return { status: "unconfigured", data: null, fallbackUrl, note: "Requires ABUSECH_AUTH_KEY secret." };
 
   const res = await safeFetchJson(
@@ -698,8 +720,9 @@ async function queryMalwareBazaarHash(hash, authKey) {
 }
 
 async function queryUrlScan(type, value) {
-  const q = type === "ip" ? `ip:${value}` : `domain:${value}`;
-  const fallbackUrl = `https://urlscan.io/search/#${encodeURIComponent(q)}`;
+  const field = type === "ip" ? "ip" : "domain";
+  const q = `${field}:${value}`;
+  const fallbackUrl = `https://urlscan.io/search/#${field}:${encodeURIComponent(value)}`;
   const res = await safeFetchJson(
     `https://urlscan.io/api/v1/search/?q=${encodeURIComponent(q)}&size=5`,
     { headers: { "Accept": "application/json", "User-Agent": "secnotes-soc-worker/2.0" } },
@@ -782,7 +805,7 @@ export async function handleIntelLookup(rawQuery, env = {}) {
   }
 
   const { type, hashAlgo, query: cleaned, hostname } = parsed;
-  const externalLinks = buildExternalTriageLinks(type, cleaned, hostname);
+  const externalLinks = await buildExternalTriageLinks(type, cleaned, hostname);
 
   if (type === "ip" && isPrivateIp(cleaned)) {
     return {
@@ -1278,9 +1301,21 @@ export async function handleCertRecon(rawDomain) {
   const recentCerts = [];
   let totalCerts = 0;
 
-  if (crtSettled.status === "fulfilled" && crtSettled.value?.ok && Array.isArray(crtSettled.value.data)) {
+  let crtRows = null;
+  if (crtSettled.status === "fulfilled" && crtSettled.value?.ok && Array.isArray(crtSettled.value.data) && crtSettled.value.data.length > 0) {
+    crtRows = crtSettled.value.data;
+  } else {
+    const crtFallback = await safeFetchJson(`https://crt.sh/?q=${encodeURIComponent(rootDomain)}&output=json`, {
+      headers: { "Accept": "application/json", "User-Agent": "secnotes-cert-recon/2.0" }
+    }, { timeoutMs: 6500, authenticated: false });
+    if (crtFallback?.ok && Array.isArray(crtFallback.data)) {
+      crtRows = crtFallback.data;
+    }
+  }
+
+  if (crtRows) {
     sources.push("crt.sh (CT Logs)");
-    const rows = crtSettled.value.data;
+    const rows = crtRows;
     totalCerts = rows.length;
     const seenCert = new Set();
     for (const row of rows) {

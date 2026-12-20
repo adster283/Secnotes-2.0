@@ -394,5 +394,11 @@ func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	// Prevent stale HTML from pinning older fingerprinted JS/CSS bundles across deploys.
+	if strings.HasSuffix(cleaned, "/") || strings.HasSuffix(cleaned, ".html") {
+		w.Header().Set("Cache-Control", "no-cache")
+	} else if (strings.HasSuffix(cleaned, ".js") || strings.HasSuffix(cleaned, ".css")) && strings.Contains(cleaned, ".min.") {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
 	http.FileServer(http.FS(s.publicFS)).ServeHTTP(w, r)
 }

@@ -17,7 +17,7 @@ COPY assets ./assets
 COPY content ./content
 COPY layouts ./layouts
 COPY static ./static
-RUN hugo --gc --minify
+RUN hugo --gc --minify --cleanDestinationDir
 
 # Stage 2: Build pure-stdlib static Go binary with embedded public/
 FROM golang:1.24-alpine AS go-builder

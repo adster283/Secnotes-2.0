@@ -6,8 +6,7 @@
   {{- else if eq .Section "docs" -}}{{- $type = "DOCS" -}}
   {{- else if eq .Section "hunting" -}}
     {{- if eq .Params.queryType "template" -}}{{- $type = "TEMPLATE" -}}{{- else -}}{{- $type = "KQL" -}}{{- end -}}
-  {{- else if eq .Section "wiki" -}}{{- $type = "RESOURCE" -}}
-  {{- else if eq .Section "projects" -}}{{- $type = "PROJECT" -}}{{- end -}}
+  {{- else if eq .Section "wiki" -}}{{- $type = "RESOURCE" -}}{{- end -}}
   {{- $extra := slice -}}
   {{- with .Params.category -}}{{- $extra = $extra | append . -}}{{- end -}}
   {{- with .Params.templatePattern -}}{{- $extra = $extra | append . -}}{{- end -}}

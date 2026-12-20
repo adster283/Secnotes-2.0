@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/adster283/secnotes-2.0/internal/classify"
 	"github.com/adster283/secnotes-2.0/internal/security"
 )
 
@@ -149,5 +150,57 @@ func TestCISARollupAndGranularUntaggedRSS(t *testing.T) {
 	}
 	if strings.Contains(body, "CVE-2026-7777") {
 		t.Fatal("expected untagged CVE hidden by untagged pack")
+	}
+}
+
+func TestHPEClassificationAndRHSAExtraction(t *testing.T) {
+	netMeta := classify.ClassifyRadarItem("HPE", "", "HPESBNW04999: HPE Aruba Networking ClearPass Policy Manager", "Remote code execution in ClearPass.")
+	if netMeta.Vendor != "HPE Networking" || netMeta.Product != "Aruba ClearPass" || netMeta.InfraTier != "net" {
+		t.Fatalf("unexpected HPE Networking meta: %+v", netMeta)
+	}
+
+	srvMeta := classify.ClassifyRadarItem("HPE", "", "HPESBHF04998: HPE ProLiant Gen11 iLO 6 Security Bulletin", "Firmware flaw in ProLiant server.")
+	if srvMeta.Vendor != "HPE Servers" || srvMeta.Product != "ProLiant / iLO" {
+		t.Fatalf("unexpected HPE Servers meta: %+v", srvMeta)
+	}
+
+	rhMeta := classify.ClassifyRadarItem("Red Hat", "", "RHSA-2026:1234: Important: php:8.2 security update", "An update for the php:8.2 module is now available.")
+	if rhMeta.Vendor != "Red Hat" || rhMeta.Product != "PHP 8.2" {
+		t.Fatalf("unexpected Red Hat RHSA meta: %+v", rhMeta)
+	}
+
+	linkpi := classify.ClassifyRadarItem("", "", "CVE-2026-155911 LinkPi ENC1 PHP CGI command injection", "Affects LinkPi ENC1.")
+	if linkpi.Vendor != "LinkPi" || linkpi.Product != "ENC Encoder" {
+		t.Fatalf("unexpected LinkPi meta: %+v", linkpi)
+	}
+
+	zitadel := classify.ClassifyRadarItem("", "", "", "A vulnerability in ZITADEL 4.2.0 allows privilege escalation.")
+	if zitadel.Vendor != "ZITADEL" {
+		t.Fatalf("expected ZITADEL without version, got %q", zitadel.Vendor)
+	}
+
+	// Independent RSS silencing of HPE Networking vs HPE Servers
+	mgr := NewManager(nil, true)
+	mgr.mu.Lock()
+	mgr.snapshot = &Snapshot{
+		SchemaVersion: 2,
+		GeneratedAt:   "2026-12-20T00:00:00.000Z",
+		Items: []UnifiedItem{
+			{Kind: "vendor", ID: "HPE-NET-1", Source: "HPE", Vendor: "HPE Networking", Product: "Aruba ClearPass", Title: "HPE Aruba ClearPass Update", PublishedAt: "2026-12-20T00:00:00.000Z", URL: "https://support.hpe.com/1"},
+			{Kind: "vendor", ID: "HPE-SRV-1", Source: "HPE", Vendor: "HPE Servers", Product: "ProLiant / iLO", Title: "HPE ProLiant iLO Update", PublishedAt: "2026-12-20T00:00:00.000Z", URL: "https://support.hpe.com/2"},
+		},
+	}
+	mgr.mu.Unlock()
+
+	silenceTok := base64.RawURLEncoding.EncodeToString([]byte(`{"p":[],"v":["HPE Networking"],"pr":[],"c":[]}`))
+	req := httptest.NewRequest(http.MethodGet, "https://radar.acme.example/api/rss?silence="+silenceTok, nil)
+	rec := httptest.NewRecorder()
+	mgr.HandleCuratedRSS(rec, req, nil, false)
+	body := rec.Body.String()
+	if strings.Contains(body, "HPE-NET-1") {
+		t.Fatal("expected HPE Networking advisory silenced")
+	}
+	if !strings.Contains(body, "HPE-SRV-1") {
+		t.Fatal("expected HPE Servers advisory kept")
 	}
 }

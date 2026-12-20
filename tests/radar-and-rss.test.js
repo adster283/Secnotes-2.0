@@ -216,4 +216,76 @@ describe("Staggered 30-Min Radar Cron, Conditional GET & Dynamic /api/rss", () =
     expect(rssUntagged).not.toContain("CVE-2026-0000");
     expect(rssUntagged).toContain("CVE-2026-5001");
   });
+
+  it("distinguishes HPE Networking vs HPE Servers, extracts Red Hat RHSA products, and fills products consistently", async () => {
+    const { classifyRadarItem, extractVendorProduct } = await import("../worker/classify.js");
+
+    // HPE Networking vs HPE Servers
+    const hpeNet = classifyRadarItem({
+      vendor: "HPE",
+      title: "HPESBNW04999: HPE Aruba Networking ClearPass Policy Manager Multiple Vulnerabilities",
+      summary: "Remote code execution affects ClearPass."
+    });
+    expect(hpeNet.vendor).toBe("HPE Networking");
+    expect(hpeNet.product).toBe("Aruba ClearPass");
+    expect(hpeNet.infraTier).toBe("net");
+
+    const hpeSrv = classifyRadarItem({
+      vendor: "HPE",
+      title: "HPESBHF04998: HPE ProLiant Gen11 Server iLO 6 Security Bulletin",
+      summary: "Firmware vulnerability in ProLiant servers."
+    });
+    expect(hpeSrv.vendor).toBe("HPE Servers");
+    expect(hpeSrv.product).toBe("ProLiant / iLO");
+
+    // Red Hat RHSA product/version extraction (title used even when summary is present!)
+    const rhPhp = classifyRadarItem({
+      vendor: "Red Hat",
+      title: "RHSA-2026:1234: Important: php:8.2 security update",
+      summary: "An update for the php:8.2 module is now available for Red Hat Enterprise Linux 9."
+    });
+    expect(rhPhp.vendor).toBe("Red Hat");
+    expect(rhPhp.product).toBe("PHP 8.2");
+
+    // Known vendor without product still gets product filled consistently
+    const ciscoFill = classifyRadarItem({
+      vendor: "Cisco",
+      product: "",
+      title: "Cisco Catalyst Center Remote Code Execution Vulnerability",
+      summary: "Multiple vulnerabilities in Cisco Catalyst Center."
+    });
+    expect(ciscoFill.vendor).toBe("Cisco");
+    expect(ciscoFill.product).toBe("Catalyst Center");
+
+    // Version token stripped in fallback candidate (ZITADEL 4.2.0 -> ZITADEL)
+    const zitadel = extractVendorProduct({
+      text: "A vulnerability in ZITADEL 4.2.0 allows privilege escalation."
+    });
+    expect(zitadel.vendor).toBe("ZITADEL");
+
+    // LinkPi takes precedence over generic PHP mention
+    const linkpi = classifyRadarItem({
+      title: "CVE-2026-155911 LinkPi ENC1 PHP CGI command injection",
+      summary: "Vulnerability in LinkPi ENC1 web interface using PHP."
+    });
+    expect(linkpi.vendor).toBe("LinkPi");
+    expect(linkpi.product).toBe("ENC Encoder");
+
+    // Independent RSS silencing for HPE Networking vs HPE Servers
+    await kv.put("radar:snapshot", JSON.stringify({
+      schemaVersion: 2,
+      generatedAt: "2026-12-20T00:00:00.000Z",
+      kev: { vulnerabilities: [] },
+      criticalCves: { count: 0, cves: [] },
+      advisories: [],
+      items: [
+        { kind: "vendor", id: "HPE-NET-1", source: "HPE", vendor: "HPE Networking", product: "Aruba ClearPass", title: "HPE Aruba ClearPass Update", publishedAt: "2026-12-20T00:00:00.000Z", url: "https://support.hpe.com/1" },
+        { kind: "vendor", id: "HPE-SRV-1", source: "HPE", vendor: "HPE Servers", product: "ProLiant / iLO", title: "HPE ProLiant iLO Update", publishedAt: "2026-12-20T00:00:00.000Z", url: "https://support.hpe.com/2" }
+      ]
+    }));
+    const silenceHpeNet = Buffer.from(JSON.stringify({ p: [], v: ["HPE Networking"], pr: [], c: [] })).toString("base64url");
+    const rss = await (await worker.fetch(new Request(`https://secnotes.example/api/rss?silence=${silenceHpeNet}`), env)).text();
+    expect(rss).not.toContain("HPE-NET-1");
+    expect(rss).toContain("HPE-SRV-1");
+  });
 });

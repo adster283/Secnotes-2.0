@@ -203,6 +203,20 @@ func (h *Handler) dohQuery(ctx context.Context, name, qtype string) []string {
 	return vals
 }
 
+func hashPrefixQuery(hash string) string {
+	h := strings.ToLower(strings.TrimSpace(hash))
+	switch len(h) {
+	case 64:
+		return "sha256:" + h
+	case 40:
+		return "sha1:" + h
+	case 32:
+		return "md5:" + h
+	default:
+		return h
+	}
+}
+
 func buildExternalTriageLinks(indType, indicator, hostname string) []map[string]string {
 	enc := url.QueryEscape(indicator)
 	host := hostname
@@ -211,17 +225,22 @@ func buildExternalTriageLinks(indType, indicator, hostname string) []map[string]
 	}
 	encHost := url.QueryEscape(host)
 	if indType == "hash" {
+		mbQ := url.QueryEscape(hashPrefixQuery(indicator))
 		return []map[string]string{
 			{"id": "virustotal", "name": "VirusTotal", "url": "https://www.virustotal.com/gui/file/" + enc, "kind": "Multi-AV"},
-			{"id": "malwarebazaar", "name": "MalwareBazaar", "url": "https://bazaar.abuse.ch/browse.php?search=" + enc, "kind": "Samples"},
-			{"id": "metadefender", "name": "MetaDefender", "url": "https://metadefender.opswat.com/results/hash/" + enc, "kind": "Multi-AV"},
+			{"id": "malwarebazaar", "name": "MalwareBazaar", "url": "https://bazaar.abuse.ch/browse.php?search=" + mbQ, "kind": "Samples"},
+			{"id": "metadefender", "name": "MetaDefender", "url": "https://metadefender.opswat.com/results/file/" + enc + "/hash/overview", "kind": "Multi-AV"},
 			{"id": "joesandbox", "name": "Joe Sandbox", "url": "https://www.joesandbox.com/search?q=" + enc, "kind": "Sandbox"},
 			{"id": "hybridanalysis", "name": "Hybrid Analysis", "url": "https://www.hybrid-analysis.com/search?query=" + enc, "kind": "Sandbox"},
-			{"id": "anyrun", "name": "ANY.RUN", "url": "https://app.any.run/submissions/#filehash:" + enc, "kind": "Sandbox"},
+			{"id": "anyrun", "name": "ANY.RUN", "url": "https://app.any.run/submissions/?query=" + url.QueryEscape("#filehash:"+indicator), "kind": "Sandbox"},
 			{"id": "otx", "name": "AlienVault OTX", "url": "https://otx.alienvault.com/indicator/file/" + enc, "kind": "Threat Intel"},
 		}
 	}
 	if indType == "ip" {
+		otxType := "IPv4"
+		if strings.Contains(indicator, ":") {
+			otxType = "IPv6"
+		}
 		return []map[string]string{
 			{"id": "ipinfo", "name": "IPinfo", "url": "https://ipinfo.io/" + enc, "kind": "Geo / ASN"},
 			{"id": "abuseipdb", "name": "AbuseIPDB", "url": "https://www.abuseipdb.com/check/" + enc, "kind": "Reputation"},
@@ -230,21 +249,21 @@ func buildExternalTriageLinks(indType, indicator, hostname string) []map[string]
 			{"id": "shodan", "name": "Shodan", "url": "https://www.shodan.io/host/" + enc, "kind": "Ports / CVEs"},
 			{"id": "urlscan", "name": "URLScan.io", "url": "https://urlscan.io/search/#ip:" + enc, "kind": "Web Scans"},
 			{"id": "talos", "name": "Cisco Talos", "url": "https://talosintelligence.com/reputation_center/lookup?search=" + enc, "kind": "Reputation"},
-			{"id": "otx", "name": "AlienVault OTX", "url": "https://otx.alienvault.com/indicator/ip/" + enc, "kind": "Threat Intel"},
+			{"id": "otx", "name": "AlienVault OTX", "url": "https://otx.alienvault.com/indicator/" + otxType + "/" + enc, "kind": "Threat Intel"},
 		}
 	}
 	vtURL := "https://www.virustotal.com/gui/domain/" + encHost
 	if indType == "url" {
-		vtURL = "https://www.virustotal.com/gui/search/" + enc
+		vtURL = "https://www.virustotal.com/gui/url/" + security.SHA256Hex(indicator)
 	}
 	return []map[string]string{
 		{"id": "virustotal", "name": "VirusTotal", "url": vtURL, "kind": "Multi-Engine"},
 		{"id": "urlscan", "name": "URLScan.io", "url": "https://urlscan.io/search/#domain:" + encHost, "kind": "Screenshots"},
 		{"id": "otx", "name": "AlienVault OTX", "url": "https://otx.alienvault.com/indicator/domain/" + encHost, "kind": "Threat Intel"},
 		{"id": "urlhaus", "name": "URLhaus", "url": "https://urlhaus.abuse.ch/browse.php?search=" + encHost, "kind": "Malware URLs"},
-		{"id": "shodan", "name": "Shodan", "url": "https://www.shodan.io/search?query=hostname:" + encHost, "kind": "Exposed Hosts"},
+		{"id": "shodan", "name": "Shodan", "url": "https://www.shodan.io/search?query=" + url.QueryEscape("hostname:"+host), "kind": "Exposed Hosts"},
 		{"id": "talos", "name": "Cisco Talos", "url": "https://talosintelligence.com/reputation_center/lookup?search=" + encHost, "kind": "Reputation"},
-		{"id": "crtsh", "name": "crt.sh CT", "url": "https://crt.sh/?q=%25." + encHost, "kind": "Certificates"},
+		{"id": "crtsh", "name": "crt.sh CT", "url": "https://crt.sh/?q=" + encHost, "kind": "Certificates"},
 	}
 }
 
@@ -503,7 +522,7 @@ func (h *Handler) queryVirusTotal(ctx context.Context, indType, indicator string
 	case "ip":
 		fb = "https://www.virustotal.com/gui/ip-address/" + enc
 	case "url":
-		fb = "https://www.virustotal.com/gui/search/" + enc
+		fb = "https://www.virustotal.com/gui/url/" + security.SHA256Hex(indicator)
 	}
 	if h.cfg.VirusTotalAPIKey == "" {
 		return providerResult{status: "unconfigured", fallbackURL: fb, note: "Add VIRUSTOTAL_API_KEY secret for live multi-AV stats."}
@@ -783,7 +802,7 @@ func (h *Handler) queryIPGeoASN(ctx context.Context, ip string) providerResult {
 }
 
 func (h *Handler) queryMetaDefender(ctx context.Context, hash string) providerResult {
-	fb := "https://metadefender.opswat.com/results/hash/" + url.QueryEscape(hash)
+	fb := "https://metadefender.opswat.com/results/file/" + url.QueryEscape(hash) + "/hash/overview"
 	if h.cfg.MetaDefenderAPIKey == "" {
 		return providerResult{status: "unconfigured", fallbackURL: fb, note: "Optional backup Multi-AV (add METADEFENDER_API_KEY)."}
 	}
@@ -824,7 +843,7 @@ func (h *Handler) queryMetaDefender(ctx context.Context, hash string) providerRe
 }
 
 func (h *Handler) queryMalwareBazaar(ctx context.Context, hash string) providerResult {
-	fb := "https://bazaar.abuse.ch/browse.php?search=" + url.QueryEscape(hash)
+	fb := "https://bazaar.abuse.ch/browse.php?search=" + url.QueryEscape(hashPrefixQuery(hash))
 	if h.cfg.AbuseCHAuthKey == "" {
 		return providerResult{status: "unconfigured", fallbackURL: fb, note: "Requires ABUSECH_AUTH_KEY secret."}
 	}
@@ -889,11 +908,12 @@ func (h *Handler) queryMalwareBazaar(ctx context.Context, hash string) providerR
 }
 
 func (h *Handler) queryURLScan(ctx context.Context, kind, value string) providerResult {
-	q := "domain:" + value
+	field := "domain"
 	if kind == "ip" {
-		q = "ip:" + value
+		field = "ip"
 	}
-	fb := "https://urlscan.io/search/#" + url.QueryEscape(q)
+	q := field + ":" + value
+	fb := "https://urlscan.io/search/#" + field + ":" + url.QueryEscape(value)
 	var out struct {
 		Total   int              `json:"total"`
 		Results []map[string]any `json:"results"`
@@ -1805,7 +1825,14 @@ func (h *Handler) HandleCertRecon(ctx context.Context, rawDomain string) (int, m
 		r := h.client.FetchJSON(ctx, http.MethodGet, "https://crt.sh/?q=%25."+url.QueryEscape(rootDomain)+"&output=json", map[string]string{
 			"Accept": "application/json", "User-Agent": "secnotes-cert-recon/2.0",
 		}, nil, &crtRows, security.FetchConfig{Timeout: 7500 * time.Millisecond, MaxBytes: 4 * 1024 * 1024})
-		crtOK = r.OK
+		crtOK = r.OK && len(crtRows) > 0
+		if !crtOK {
+			crtRows = nil
+			fb := h.client.FetchJSON(ctx, http.MethodGet, "https://crt.sh/?q="+url.QueryEscape(rootDomain)+"&output=json", map[string]string{
+				"Accept": "application/json", "User-Agent": "secnotes-cert-recon/2.0",
+			}, nil, &crtRows, security.FetchConfig{Timeout: 6500 * time.Millisecond, MaxBytes: 4 * 1024 * 1024})
+			crtOK = fb.OK
+		}
 	}()
 	go func() {
 		defer wg.Done()

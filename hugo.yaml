@@ -30,12 +30,9 @@ menus:
     - name: Resources
       url: /wiki/
       weight: 5
-    - name: Projects
-      url: /projects/
-      weight: 6
     - name: Docs
       url: /docs/
-      weight: 7
+      weight: 6
 
 markup:
   highlight:
@@ -57,7 +54,7 @@ markup:
     ordered: false
 
 params:
-  tagline: "Security feeds, technical guides, Defender/Sentinel KQL hunting queries, and homelab builds."
+  tagline: "Live threat radar, Defender/Sentinel KQL hunting workbench, technical guides, and privacy-first SOC tools."
   repoURL: "https://github.com/adster283/secnotes-2.0"
   kevLimitHome: 25
   critCveLimitHome: 100

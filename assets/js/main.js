@@ -702,8 +702,8 @@
   };
 
   const VENDOR_CATALOG = {
-    net: ["Cisco", "Fortinet", "Palo Alto Networks", "Juniper", "Ivanti", "Citrix", "F5", "SonicWall", "Ubiquiti", "Cloudflare", "Zscaler", "Netskope", "Check Point", "WatchGuard", "Barracuda", "Sophos", "Aruba", "MikroTik", "Zyxel", "OpenVPN"],
-    infra: ["Microsoft", "VMware", "Dell", "HPE", "Supermicro", "Lenovo", "Veeam", "Nutanix", "Proxmox", "NetApp", "Commvault", "Rubrik", "Cohesity"],
+    net: ["Cisco", "Fortinet", "Palo Alto Networks", "Juniper", "Ivanti", "Citrix", "F5", "SonicWall", "Ubiquiti", "Cloudflare", "Zscaler", "Netskope", "Check Point", "WatchGuard", "Barracuda", "Sophos", "HPE Networking", "Aruba", "MikroTik", "Zyxel", "OpenVPN"],
+    infra: ["Microsoft", "VMware", "Dell", "HPE Servers", "Supermicro", "Lenovo", "Veeam", "Nutanix", "Proxmox", "NetApp", "Commvault", "Rubrik", "Cohesity"],
     apps: ["Okta", "Oracle", "SAP", "Atlassian", "GitLab", "Jenkins", "Adobe", "ServiceNow", "SolarWinds", "ManageEngine", "Progress", "CrowdStrike", "Splunk", "Tenable", "Salesforce", "IBM", "WordPress", "Apple"],
     cloud: ["AWS", "Google Cloud", "Azure", "Cloudflare", "Kubernetes", "Docker", "HashiCorp", "Grafana", "PostgreSQL", "MySQL", "MariaDB", "MongoDB", "Redis", "Elastic", "NGINX", "Apache", "PHP", "Node.js", "Python"],
     ot: ["Siemens", "Schneider Electric", "Rockwell Automation", "Honeywell", "ABB", "Mitsubishi Electric", "Delta Electronics", "Hitachi Energy", "QNAP", "Synology", "Ubuntu", "Debian", "Red Hat", "SUSE"]

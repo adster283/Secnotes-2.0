@@ -48,6 +48,12 @@
 
 ---
 
+## Ongoing Maintenance
+
+See [`SECURITY-MAINTENANCE.md`](SECURITY-MAINTENANCE.md) for the complete dependency inventory, Dependabot/CI controls, weekly/monthly/quarterly update checklists, Docker rebuild commands, API key rotation, and hosting-specific hardening guide.
+
+---
+
 ## Reporting a Vulnerability
 
 Please report security issues privately through GitHub Security Advisories on your repository (do not open public issues with exploit details or real API keys).

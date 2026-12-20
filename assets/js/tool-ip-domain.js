@@ -180,6 +180,8 @@
     if (/^[a-f0-9]{64}$|^[a-f0-9]{40}$|^[a-f0-9]{32}$/.test(hexOnly)) {
       const algo = hexOnly.length === 64 ? "SHA-256" : hexOnly.length === 40 ? "SHA-1" : "MD5";
       const enc = encodeURIComponent(hexOnly);
+      const algoPrefix = algo.toLowerCase().replace("-", "");
+      const mbQ = encodeURIComponent(`${algoPrefix}:${hexOnly}`);
       return {
         query: hexOnly,
         type: "hash",
@@ -194,15 +196,15 @@
         degraded: ["Live Worker Proxy"],
         sourceStatus: {
           virustotal: { name: "VirusTotal", status: "degraded", note: "Worker offline — open directly on VirusTotal.", fallbackUrl: `https://www.virustotal.com/gui/file/${enc}` },
-          malwarebazaar: { name: "MalwareBazaar", status: "degraded", note: "Worker offline — open directly on MalwareBazaar.", fallbackUrl: `https://bazaar.abuse.ch/browse.php?search=${enc}` }
+          malwarebazaar: { name: "MalwareBazaar", status: "degraded", note: "Worker offline — open directly on MalwareBazaar.", fallbackUrl: `https://bazaar.abuse.ch/browse.php?search=${mbQ}` }
         },
         externalLinks: [
           { id: "virustotal", name: "VirusTotal", url: `https://www.virustotal.com/gui/file/${enc}`, kind: "Multi-AV" },
-          { id: "malwarebazaar", name: "MalwareBazaar", url: `https://bazaar.abuse.ch/browse.php?search=${enc}`, kind: "Samples" },
-          { id: "metadefender", name: "MetaDefender", url: `https://metadefender.opswat.com/results/hash/${enc}`, kind: "Multi-AV" },
+          { id: "malwarebazaar", name: "MalwareBazaar", url: `https://bazaar.abuse.ch/browse.php?search=${mbQ}`, kind: "Samples" },
+          { id: "metadefender", name: "MetaDefender", url: `https://metadefender.opswat.com/results/file/${enc}/hash/overview`, kind: "Multi-AV" },
           { id: "joesandbox", name: "Joe Sandbox", url: `https://www.joesandbox.com/search?q=${enc}`, kind: "Sandbox" },
           { id: "hybridanalysis", name: "Hybrid Analysis", url: `https://www.hybrid-analysis.com/search?query=${enc}`, kind: "Sandbox" },
-          { id: "anyrun", name: "ANY.RUN", url: `https://app.any.run/submissions/#filehash:${enc}`, kind: "Sandbox" }
+          { id: "anyrun", name: "ANY.RUN", url: `https://app.any.run/submissions/?query=${encodeURIComponent(`#filehash:${hexOnly}`)}`, kind: "Sandbox" }
         ]
       };
     }
@@ -234,6 +236,14 @@
     }
     if (rdapData?.country) tags.push({ label: `🌍 ${rdapData.country}`, tone: "cyan", detail: "RDAP country" });
     const enc = encodeURIComponent(cleaned);
+    const isUrlInput = /^https?:\/\//i.test(trimmed);
+    let vtDomUrl = `https://www.virustotal.com/gui/domain/${enc}`;
+    if (isUrlInput && typeof crypto !== "undefined" && crypto.subtle) {
+      try {
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(trimmed));
+        vtDomUrl = `https://www.virustotal.com/gui/url/${toHex(digest)}`;
+      } catch (_) {}
+    }
     return {
       query: cleaned,
       type: isIp ? "ip" : "domain",
@@ -250,12 +260,15 @@
             { id: "abuseipdb", name: "AbuseIPDB", url: `https://www.abuseipdb.com/check/${enc}`, kind: "Reputation" },
             { id: "virustotal", name: "VirusTotal", url: `https://www.virustotal.com/gui/ip-address/${enc}`, kind: "Multi-Engine" },
             { id: "greynoise", name: "GreyNoise", url: `https://viz.greynoise.io/ip/${enc}`, kind: "Scanner" },
-            { id: "shodan", name: "Shodan", url: `https://www.shodan.io/host/${enc}`, kind: "Ports" }
+            { id: "shodan", name: "Shodan", url: `https://www.shodan.io/host/${enc}`, kind: "Ports" },
+            { id: "otx", name: "AlienVault OTX", url: `https://otx.alienvault.com/indicator/${cleaned.includes(":") ? "IPv6" : "IPv4"}/${enc}`, kind: "Threat Intel" }
           ]
         : [
-            { id: "virustotal", name: "VirusTotal", url: `https://www.virustotal.com/gui/domain/${enc}`, kind: "Multi-Engine" },
+            { id: "virustotal", name: "VirusTotal", url: vtDomUrl, kind: "Multi-Engine" },
             { id: "urlscan", name: "URLScan.io", url: `https://urlscan.io/search/#domain:${enc}`, kind: "Screenshots" },
-            { id: "otx", name: "AlienVault OTX", url: `https://otx.alienvault.com/indicator/domain/${enc}`, kind: "Threat Intel" }
+            { id: "otx", name: "AlienVault OTX", url: `https://otx.alienvault.com/indicator/domain/${enc}`, kind: "Threat Intel" },
+            { id: "shodan", name: "Shodan", url: `https://www.shodan.io/search?query=${encodeURIComponent(`hostname:${cleaned}`)}`, kind: "Exposed Hosts" },
+            { id: "crtsh", name: "crt.sh CT", url: `https://crt.sh/?q=${enc}`, kind: "Certificates" }
           ],
       dns: { a: aRecs, aaaa: [], mx: mxRecs, ptr: [] },
       rdap: rdapData ? { name: rdapData.name || "", country: rdapData.country || "", created, ageDays, handle: rdapData.handle || "" } : null

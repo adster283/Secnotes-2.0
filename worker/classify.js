@@ -9,6 +9,103 @@ const EDGE_BROWSER_RE = /(microsoft edge|edge \(chromium|edge browser|chromium-b
 
 const CLOUD_RE = /(amazon web services|\baws\b|amazon eks|amazon ec2|amazon s3|aws iam|aws lambda|cloudfront|azure\b|entra id|microsoft 365|office 365|google cloud|\bgcp\b|\bgke\b|kubernetes|\bk8s\b|openshift|3scale|rancher|argo cd|argocd|argo project|ingress-nginx|helm\b|\betcd\b|docker|containerd|podman|terraform|hashicorp|vault\b|consul\b|nomad\b|cloudflare|okta\b|snowflake|databricks|grafana|prometheus|gitlab|github actions|jenkins|cloud foundation|\bvcf\b|pgbouncer|postgresql|redis\b|mongodb|elasticsearch|opensearch|nginx|haproxy|traefik|envoy|keycloak|servicenow|salesforce)/i;
 
+const HPE_NET_RE = /(aruba|arubaos|aos-cx|aos-s|clearpass|airwave|instant on|mobility conductor|mobility controller|mobility master|edgeconnect|silver peak|comware|procurve|officeconnect|flexnetwork|flexfabric|\bimc\b|intelligent management center|campus ap|access point|wireless lan|wlan|sd-wan|hpe network|network switch|\bswitch(?:es)?\b|\brouter\b|ap-\d{3}|cx \d{4})/i;
+const HPE_SERVER_STRONG_RE = /(proliant|\bilo\b|integrated lights-out|oneview|synergy|storeonce|alletra|nimble|simplivity)/i;
+const HPE_NET_STRONG_RE = /(aruba|arubaos|aos-cx|aos-s|clearpass|airwave|edgeconnect|comware|procurve|\bimc\b|access point|wireless|wlan|sd-wan|network switch|\bswitch(?:es)?\b|\brouter\b|cx \d{4})/i;
+
+const RHSA_PKG_RE = /RHSA-\d{4}:\d+:\s*(?:Critical|Important|Moderate|Low):\s*([A-Za-z0-9._:+/-]+)/i;
+const USN_PKG_RE = /USN-\d+-\d+:\s*([A-Za-z0-9._+-]+)\s+vulnerabilit/i;
+const DSA_PKG_RE = /DSA-\d+-\d+\s+([A-Za-z0-9._+-]+)/i;
+const PRODUCT_FILLER_RE = /^(security|advisory|advisories|vulnerability|vulnerabilities|multiple|critical|important|moderate|low|update|updates|bulletin|bulletins|patch|patches|release|issue|flaw|for|the|and|with|in|of|to|on|an|a|all|versions?|before|after|through|prior|affecting|allows?|remote|local)$/i;
+
+export function classifyHpe(text) {
+  const t = String(text || "").toLowerCase();
+  const isNet = HPE_NET_RE.test(t) && (!HPE_SERVER_STRONG_RE.test(t) || HPE_NET_STRONG_RE.test(t));
+  if (isNet) {
+    let product = "Aruba / Networking";
+    if (/clearpass/.test(t)) product = "Aruba ClearPass";
+    else if (/aos-cx|cx \d{4}/.test(t)) product = "Aruba AOS-CX";
+    else if (/arubaos|mobility conductor|mobility controller|mobility master/.test(t)) product = "ArubaOS";
+    else if (/instant on/.test(t)) product = "Aruba Instant On";
+    else if (/edgeconnect|silver peak/.test(t)) product = "Aruba EdgeConnect";
+    else if (/airwave/.test(t)) product = "Aruba AirWave";
+    else if (/comware/.test(t)) product = "HPE Comware";
+    else if (/\bimc\b|intelligent management center/.test(t)) product = "HPE IMC";
+    return { vendor: "HPE Networking", product };
+  }
+  let product = "Servers & Storage";
+  if (/proliant|\bilo\b|integrated lights-out/.test(t)) product = "ProLiant / iLO";
+  else if (/oneview/.test(t)) product = "OneView";
+  else if (/synergy/.test(t)) product = "Synergy";
+  else if (/alletra|nimble/.test(t)) product = "Alletra / Nimble";
+  else if (/storeonce/.test(t)) product = "StoreOnce";
+  else if (/simplivity/.test(t)) product = "SimpliVity";
+  else if (/superdome/.test(t)) product = "Superdome";
+  else if (/greenlake/.test(t)) product = "GreenLake";
+  return { vendor: "HPE Servers", product };
+}
+
+function mapRhsaProduct(rawPkg) {
+  const tok = String(rawPkg || "").trim().replace(/[.,;:]+$/, "");
+  if (!tok) return "";
+  const low = tok.toLowerCase();
+  if (/^php(?::(\d+(?:\.\d+)*))?$/.test(low)) {
+    const m = low.match(/^php(?::(\d+(?:\.\d+)*))?$/);
+    return m && m[1] ? `PHP ${m[1]}` : "PHP";
+  }
+  const pyMod = low.match(/^python(?::?(\d+\.\d+)|(\d)(\d+))$/);
+  if (pyMod) {
+    const ver = pyMod[1] || `${pyMod[2]}.${pyMod[3]}`;
+    return `Python ${ver}`;
+  }
+  if (low === "python" || low === "python3") return "Python";
+  const nodeMod = low.match(/^nodejs(?::(\d+(?:\.\d+)*))?$/);
+  if (nodeMod) return nodeMod[1] ? `Node.js ${nodeMod[1]}` : "Node.js";
+  const pgMod = low.match(/^postgresql(?::(\d+(?:\.\d+)*))?$/);
+  if (pgMod) return pgMod[1] ? `PostgreSQL ${pgMod[1]}` : "PostgreSQL";
+  const rubyMod = low.match(/^ruby(?::(\d+(?:\.\d+)*))?$/);
+  if (rubyMod) return rubyMod[1] ? `Ruby ${rubyMod[1]}` : "Ruby";
+  const mariaMod = low.match(/^mariadb(?::(\d+(?:\.\d+)*))?$/);
+  if (mariaMod) return mariaMod[1] ? `MariaDB ${mariaMod[1]}` : "MariaDB";
+  const jdkMod = low.match(/^java-(\d+(?:\.\d+)*)-openjdk$/);
+  if (jdkMod) return `OpenJDK ${jdkMod[1]}`;
+  if (low === "kernel" || low === "kernel-rt") return "RHEL Kernel";
+  if (low === "httpd") return "Apache HTTP Server";
+  if (low === "openssl") return "OpenSSL";
+  if (low === "openssh") return "OpenSSH";
+  if (low === "firefox") return "Firefox";
+  if (low === "thunderbird") return "Thunderbird";
+  if (low === "chromium") return "Chromium";
+  if (low.includes("openshift") || low.startsWith("rhocp")) return "OpenShift";
+  if (tok.includes(":")) {
+    const [base, stream] = tok.split(":", 2);
+    return `${humanizeVendorName(base)} ${stream}`.trim();
+  }
+  return humanizeVendorName(tok);
+}
+
+function escapeRegexLiteral(s) {
+  return String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function extractVendorNamedProduct(vendor, text) {
+  const v = String(vendor || "").trim();
+  if (!v || v.length < 3 || !text) return "";
+  const re = new RegExp(`\\b${escapeRegexLiteral(v)}\\s+([A-Z][A-Za-z0-9._-]+(?:\\s+[A-Z0-9][A-Za-z0-9._-]*){0,2})`);
+  const m = String(text).match(re);
+  if (!m || !m[1]) return "";
+  const words = m[1].trim().split(/\s+/);
+  const kept = [];
+  for (const w of words) {
+    const cleanW = w.replace(/[,:;.()]+$/, "");
+    if (!cleanW || PRODUCT_FILLER_RE.test(cleanW) || /^v?\d+(?:\.\d+)+/.test(cleanW)) break;
+    kept.push(cleanW);
+  }
+  const cand = kept.join(" ").trim();
+  if (cand.length < 2 || cand.length > 44 || cand.toLowerCase() === v.toLowerCase()) return "";
+  return cand;
+}
+
 const VENDOR_DISPLAY_MAP = {
   "paloaltonetworks": "Palo Alto Networks",
   "palo-alto-networks": "Palo Alto Networks",
@@ -398,7 +495,7 @@ export function matchPriorityInfra(text) {
   if (/(vmware|broadcom.*(esxi|vcenter|vsphere|nsx|cloud foundation|aria|horizon|workstation)|esxi\b|vcenter|vsphere|hyper-v|hyperv|veeam|commvault|rubrik|cohesity|nutanix|proxmox)/.test(t)) {
     return { tier: "virt", label: "VIRT / BACKUP", matched: true };
   }
-  if (/(\bcisco\b|asa\b.*cisco|cisco.*(asa|ftd|ios xe|ios xr|anyconnect|secure client|secure firewall|meraki|ise|nx-os|catalyst)|palo alto|pan-os|globalprotect|ubiquiti|\bunifi\b|edgeos|edgerouter|fortinet|fortios|fortigate|fortiweb|fortimanager|fortianalyzer|fortiproxy|forticlient|fortimail|fortisiem|zscaler|netskope|ivanti|pulse secure|connect secure|citrix|netscaler|\bf5\b.*big-i[pq]|big-ip|big-iq|juniper|junos|sonicwall|sonicos|check point|sophos|watchguard|barracuda|netapp)/.test(t)) {
+  if (/(\bcisco\b|asa\b.*cisco|cisco.*(asa|ftd|ios xe|ios xr|anyconnect|secure client|secure firewall|meraki|ise|nx-os|catalyst)|palo alto|pan-os|globalprotect|ubiquiti|\bunifi\b|edgeos|edgerouter|fortinet|fortios|fortigate|fortiweb|fortimanager|fortianalyzer|fortiproxy|forticlient|fortimail|fortisiem|zscaler|netskope|ivanti|pulse secure|connect secure|citrix|netscaler|\bf5\b.*big-i[pq]|big-ip|big-iq|juniper|junos|sonicwall|sonicos|check point|sophos|watchguard|barracuda|netapp|hpe networking|aruba|clearpass|comware|aos-cx)/.test(t)) {
     return { tier: "net", label: "NET / EDGE", matched: true };
   }
   if (!isEdge && /(\bmicrosoft\b|windows server|windows \d+|windows vista|windows kernel|win32k|exchange server|sharepoint|internet information services|\biis\b|active directory|\badfs\b|entra id|azure\b|microsoft 365|office 365|sql server|\bsccm\b|configmgr|intune|winrm|kerberos.*microsoft)/.test(t)) {
@@ -443,7 +540,8 @@ export function matchHuntQuery(text) {
 }
 
 function cleanCandidate(raw) {
-  const s = String(raw || "").trim().replace(/[,:;.]+$/, "");
+  let s = String(raw || "").trim().replace(/[,:;.]+$/, "");
+  s = s.replace(/\s+v?\d+(?:\.\d+)+.*$/i, "").trim();
   if (s.length < 3 || s.length > 60) return "";
   const firstWord = s.split(/\s+/)[0];
   if (STOP_WORDS_RE.test(firstWord) || STOP_WORDS_RE.test(s)) return "";
@@ -457,183 +555,230 @@ export function extractVendorProduct({ vendor = "", product = "", text = "" }) {
   const raw = `${v} ${p} ${desc}`;
   const t = raw.toLowerCase();
 
-  if (!v) {
-    // Explicit WordPress plugin phrasing first
+  // Extract WordPress plugin/theme name even when vendor is already set by CNA (e.g. Wordfence/Patchstack)
+  if ((!v || v === "WordPress") && !p) {
     const wp1 = desc.match(/\bThe ([A-Z][A-Za-z0-9 ._-]{1,50}?) plugin for WordPress\b/i);
     if (wp1 && wp1[1]) {
       v = "WordPress";
-      p = p || wp1[1].trim();
+      p = wp1[1].trim();
     } else {
       const wp2 = desc.match(/\bWordPress ([A-Z][A-Za-z0-9 ._-]{1,50}?) plugin\b/i);
       if (wp2 && wp2[1]) {
         v = "WordPress";
-        p = p || wp2[1].trim();
+        p = wp2[1].trim();
       }
     }
   }
 
+  // Dedicated advisory package extractors (Red Hat RHSA, Ubuntu USN, Debian DSA)
+  if (!p && (v === "Red Hat" || /rhsa-\d{4}:\d+/i.test(desc))) {
+    const rm = desc.match(RHSA_PKG_RE);
+    if (rm && rm[1]) {
+      if (!v) v = "Red Hat";
+      p = mapRhsaProduct(rm[1]);
+    }
+  }
+  if (!p && (v === "Ubuntu" || /usn-\d+-\d+/i.test(desc))) {
+    const um = desc.match(USN_PKG_RE);
+    if (um && um[1]) {
+      if (!v) v = "Ubuntu";
+      p = humanizeVendorName(um[1]);
+    }
+  }
+  if (!p && (v === "Debian" || /dsa-\d+-\d+/i.test(desc))) {
+    const dm = desc.match(DSA_PKG_RE);
+    if (dm && dm[1]) {
+      if (!v) v = "Debian";
+      p = humanizeVendorName(dm[1]);
+    }
+  }
+
+  const pick = [
+    [/(3scale|openshift|red hat|\brhel\b|keycloak|wildfly|jboss)/, "Red Hat", () => /3scale/.test(t) ? "3scale Operator" : /openshift/.test(t) ? "OpenShift" : /keycloak/.test(t) ? "Keycloak" : "Enterprise Linux"],
+    [/(amazon web services|\baws\b|amazon eks|amazon ec2|amazon s3|aws iam|aws lambda|cloudfront)/, "AWS", () => /\beks\b/.test(t) ? "EKS" : /\bec2\b/.test(t) ? "EC2" : "Cloud Services"],
+    [/(google cloud|\bgcp\b|\bgke\b|bigquery|cloud run)/, "Google Cloud", () => /\bgke\b/.test(t) ? "GKE" : "GCP"],
+    [/(google chrome|chromium)/, "Google", () => "Chrome"],
+    [/(mozilla firefox|thunderbird)/, "Mozilla", () => /thunderbird/.test(t) ? "Thunderbird" : "Firefox"],
+    [/(microsoft|windows|azure|entra id|office 365|microsoft 365|sharepoint|exchange server|internet information services|\biis\b|hyper-v|sql server|\.net)/, "Microsoft", () => /azure|entra id/.test(t) ? "Azure / Entra ID" : /exchange/.test(t) ? "Exchange Server" : /sharepoint/.test(t) ? "SharePoint" : /\biis\b/.test(t) ? "IIS" : /hyper-v/.test(t) ? "Hyper-V" : /sql server/.test(t) ? "SQL Server" : /edge/.test(t) ? "Edge" : "Windows"],
+    [/(vmware|broadcom.*(esxi|vcenter|vsphere|nsx|cloud foundation|aria|horizon)|esxi\b|vcenter|vsphere)/, "VMware / Broadcom", () => /vcenter/.test(t) ? "vCenter Server" : /esxi/.test(t) ? "ESXi" : /nsx/.test(t) ? "NSX" : "vSphere / VMware"],
+    [/(\bcisco\b|secure firewall|ios xe|ios xr|catalyst|meraki|anyconnect|sd-wan)/, "Cisco", () => /asa|ftd|secure firewall/.test(t) ? "Secure Firewall ASA / FTD" : /ios xe/.test(t) ? "IOS XE" : "Network Infrastructure"],
+    [/(palo alto|pan-os|globalprotect|panorama)/, "Palo Alto Networks", () => /globalprotect/.test(t) ? "GlobalProtect / PAN-OS" : "PAN-OS"],
+    [/(fortinet|fortigate|fortios|fortiweb|forticlient|fortimanager|fortianalyzer|fortiproxy)/, "Fortinet", () => /fortiweb/.test(t) ? "FortiWeb" : /forticlient/.test(t) ? "FortiClient" : /fortimanager/.test(t) ? "FortiManager" : "FortiGate / FortiOS"],
+    [/(check point|checkpoint|gaia os|quantum gateway)/, "Check Point", () => "Quantum / VPN"],
+    [/(sophos|sfos)/, "Sophos", () => "Firewall / Endpoint"],
+    [/(watchguard|firebox)/, "WatchGuard", () => "Firebox"],
+    [/(barracuda)/, "Barracuda", () => "Security Appliance"],
+    [/(veeam)/, "Veeam", () => /backup/.test(t) ? "Backup & Replication" : "Veeam Platform"],
+    [/(commvault)/, "Commvault", () => "Backup Platform"],
+    [/(rubrik)/, "Rubrik", () => "Data Security"],
+    [/(cohesity)/, "Cohesity", () => "DataProtect"],
+    [/(netapp)/, "NetApp", () => "ONTAP / Storage"],
+    [/(nutanix)/, "Nutanix", () => "Cloud Platform"],
+    [/(proxmox)/, "Proxmox", () => "Proxmox VE"],
+    [/(supermicro)/, "Supermicro", () => "BMC / Firmware"],
+    [/(lenovo)/, "Lenovo", () => "System / Firmware"],
+    [/(ivanti|pulse secure|connect secure|epmm)/, "Ivanti", () => "Connect Secure / EPM"],
+    [/(citrix|netscaler)/, "Citrix", () => "NetScaler ADC / Gateway"],
+    [/(\bf5\b|big-ip|big-iq)/, "F5", () => "BIG-IP"],
+    [/(juniper|junos)/, "Juniper", () => "Junos OS"],
+    [/(sonicwall|sonicos)/, "SonicWall", () => "SonicOS / Firewall"],
+    [/(ubiquiti|\bunifi\b|edgeos)/, "Ubiquiti", () => "UniFi"],
+    [/(zscaler)/, "Zscaler", () => "Zero Trust / Client"],
+    [/(netskope)/, "Netskope", () => "SASE Client"],
+    [/(openvpn)/, "OpenVPN", () => "Access Server"],
+    [/(crowdstrike)/, "CrowdStrike", () => "Falcon"],
+    [/(tenable|nessus)/, "Tenable", () => "Nessus / Platform"],
+    [/(qualys)/, "Qualys", () => "Cloud Platform"],
+    [/(rapid7)/, "Rapid7", () => "Insight / Platform"],
+    [/(cyberark)/, "CyberArk", () => "Identity / PAM"],
+    [/(beyondtrust)/, "BeyondTrust", () => "PAM / Remote Support"],
+    [/(kubernetes|\bk8s\b|ingress-nginx|kubectl|kubelet|\betcd\b|helm\b|rancher)/, "Kubernetes", () => /ingress-nginx/.test(t) ? "Ingress-NGINX" : /rancher/.test(t) ? "Rancher" : "Kubernetes Cluster"],
+    [/(docker|containerd|podman|moby)/, "Docker", () => /containerd/.test(t) ? "containerd" : "Docker Engine"],
+    [/(cloudflare)/, "Cloudflare", () => "Cloudflare Platform"],
+    [/(okta\b)/, "Okta", () => "Identity Cloud"],
+    [/(oracle\b|weblogic|peoplesoft|e-business suite)/, "Oracle", () => /weblogic/.test(t) ? "WebLogic Server" : "Oracle Enterprise"],
+    [/(\bsap\b|netweaver|s\/4hana|sapgui)/, "SAP", () => /netweaver/.test(t) ? "NetWeaver" : "SAP Enterprise"],
+    [/(\bibm\b|websphere|qradar|db2|maximo|aix\b)/, "IBM", () => /websphere/.test(t) ? "WebSphere" : /qradar/.test(t) ? "QRadar" : "IBM Enterprise"],
+    [/(manageengine|zohocorp)/, "ManageEngine / Zoho", () => "IT Management"],
+    [/(progress software|moveit|whatsup gold|flowmon|loadmaster|\bkemp\b)/, "Progress", () => /moveit/.test(t) ? "MOVEit" : /whatsup/.test(t) ? "WhatsUp Gold" : /flowmon/.test(t) ? "Flowmon" : "LoadMaster"],
+    [/(connectwise|screenconnect)/, "ConnectWise", () => "ScreenConnect"],
+    [/(crushftp)/, "CrushFTP", () => "MFT Server"],
+    [/(goanywhere|fortra)/, "Fortra", () => "GoAnywhere MFT"],
+    [/(cleo\b|vltrader|lexicom)/, "Cleo", () => "MFT / Integration"],
+    [/(papercut)/, "PaperCut", () => "MF / NG"],
+    [/(jetbrains|teamcity|intellij)/, "JetBrains", () => /teamcity/.test(t) ? "TeamCity" : "Developer Tools"],
+    [/(hashicorp|terraform|consul\b|nomad\b)/, "HashiCorp", () => /terraform/.test(t) ? "Terraform" : /vault/.test(t) ? "Vault" : "Infrastructure"],
+    [/(grafana)/, "Grafana", () => "Observability"],
+    [/(prometheus)/, "Prometheus", () => "Monitoring"],
+    [/(elasticsearch|kibana|logstash|opensearch)/, "Elastic", () => /kibana/.test(t) ? "Kibana" : /opensearch/.test(t) ? "OpenSearch" : "Elasticsearch"],
+    [/(mongodb)/, "MongoDB", () => "Database"],
+    [/(postgresql|pgbouncer)/, "PostgreSQL", () => "Database"],
+    [/(mysql)/, "MySQL", () => "Database"],
+    [/(mariadb)/, "MariaDB", () => "Database"],
+    [/(redis\b)/, "Redis", () => "In-Memory Store"],
+    [/(gitlab)/, "GitLab", () => "GitLab CE / EE"],
+    [/(jenkins)/, "Jenkins", () => "Jenkins CI"],
+    [/(atlassian|confluence|jira|bitbucket)/, "Atlassian", () => /confluence/.test(t) ? "Confluence" : /jira/.test(t) ? "Jira" : "Atlassian Server"],
+    [/(apache|tomcat|activemq|ofbiz|struts)/, "Apache", () => /tomcat/.test(t) ? "Tomcat" : "HTTP Server"],
+    [/(nginx|haproxy|traefik|envoy)/, "NGINX / Proxy", () => /nginx/.test(t) ? "NGINX" : "Reverse Proxy"],
+    [/(spring framework|spring boot|spring security)/, "Spring", () => "Framework"],
+    [/(strapi)/, "Strapi", () => "Headless CMS"],
+    [/(ghost cms)/, "Ghost", () => "CMS"],
+    [/(craft cms)/, "Craft CMS", () => "CMS"],
+    [/(typo3)/, "TYPO3", () => "CMS"],
+    [/(magento)/, "Magento", () => "E-Commerce"],
+    [/(prestashop)/, "PrestaShop", () => "E-Commerce"],
+    [/(moodle)/, "Moodle", () => "LMS"],
+    [/(joomla)/, "Joomla", () => "CMS"],
+    [/(drupal)/, "Drupal", () => "CMS"],
+    [/(mediawiki)/, "MediaWiki", () => "Wiki"],
+    [/(nextcloud)/, "Nextcloud", () => "Collaboration"],
+    [/(owncloud)/, "ownCloud", () => "File Sync"],
+    [/(glpi)/, "GLPI", () => "ITSM"],
+    [/(dolibarr)/, "Dolibarr", () => "ERP / CRM"],
+    [/(osticket)/, "osTicket", () => "Ticketing"],
+    [/(liferay)/, "Liferay", () => "DXP"],
+    [/(matomo)/, "Matomo", () => "Analytics"],
+    [/(sourcecodester)/, "SourceCodester", () => "PHP App"],
+    [/(code-projects)/, "Code-Projects", () => "PHP App"],
+    [/(phpgurukul)/, "PHPGurukul", () => "PHP App"],
+    [/(campcodes)/, "Campcodes", () => "PHP App"],
+    [/(kashipara)/, "Kashipara", () => "PHP App"],
+    [/(thinkphp)/, "ThinkPHP", () => "PHP Framework"],
+    [/(ruoyi)/, "RuoYi", () => "Admin Framework"],
+    [/(jeecg)/, "JeecgBoot", () => "Low-Code Platform"],
+    [/(yonyou)/, "Yonyou", () => "ERP"],
+    [/(weaver e-cology)/, "Weaver", () => "E-Cology"],
+    [/(seeyon)/, "Seeyon", () => "OA"],
+    [/(langchain)/, "LangChain", () => "AI Framework"],
+    [/(vllm)/, "vLLM", () => "LLM Serving"],
+    [/(ollama)/, "Ollama", () => "LLM Runtime"],
+    [/(comfyui)/, "ComfyUI", () => "AI Workflow"],
+    [/(mlflow)/, "MLflow", () => "MLOps"],
+    [/(ray\b.*anyscale|anyscale)/, "Anyscale Ray", () => "AI Compute"],
+    [/(ruby on rails)/, "Ruby on Rails", () => "Web Framework"],
+    [/(linkpi)/, "LinkPi", () => "ENC Encoder"],
+    [/(django|flask|fastapi|\bpython\b)/, "Python", () => /django/.test(t) ? "Django" : /fastapi/.test(t) ? "FastAPI" : /flask/.test(t) ? "Flask" : "Runtime"],
+    [/(\bphp\b|laravel|symfony)/, "PHP", () => /laravel/.test(t) ? "Laravel" : /symfony/.test(t) ? "Symfony" : "PHP Runtime"],
+    [/(wordpress|elementor|woocommerce)/, "WordPress", () => "WordPress Plugin"],
+    [/(node\.js|nodejs|next\.js|nextjs)/, "Node.js", () => /next\.?js/.test(t) ? "Next.js" : "Node.js Runtime"],
+    [/(openssh)/, "OpenSSH", () => "OpenSSH Server"],
+    [/(openssl)/, "OpenSSL", () => "OpenSSL"],
+    [/(qnap)/, "QNAP", () => "NAS / QTS"],
+    [/(synology)/, "Synology", () => "NAS / DSM"],
+    [/(d-link)/, "D-Link", () => "Router / Device"],
+    [/(totolink)/, "TOTOLINK", () => "Router / Extender"],
+    [/(tenda\b)/, "Tenda", () => "Router"],
+    [/(tp-link)/, "TP-Link", () => "Router / Omada"],
+    [/(zyxel)/, "Zyxel", () => "Router / Firewall"],
+    [/(mikrotik|routeros)/, "MikroTik", () => "RouterOS"],
+    [/(draytek|vigor)/, "DrayTek", () => "Router"],
+    [/(netgear)/, "Netgear", () => "Router / Switch"],
+    [/(linksys)/, "Linksys", () => "Router"],
+    [/(hikvision)/, "Hikvision", () => "IP Camera / NVR"],
+    [/(dahua)/, "Dahua", () => "IP Camera / NVR"],
+    [/(huawei)/, "Huawei", () => "Network / Device"],
+    [/(zte\b)/, "ZTE", () => "Network / Device"],
+    [/(ruijie)/, "Ruijie", () => "Network / Device"],
+    [/(asuswrt|asus router)/, "ASUS", () => "Router"],
+    [/(nvidia)/, "NVIDIA", () => "GPU / Driver"],
+    [/(intel\b)/, "Intel", () => "CPU / Driver"],
+    [/(\bamd\b)/, "AMD", () => "CPU / Firmware"],
+    [/(qualcomm)/, "Qualcomm", () => "Chipset"],
+    [/(mediatek)/, "MediaTek", () => "Chipset"],
+    [/(samsung)/, "Samsung", () => "Device / Mobile"],
+    [/(xiaomi)/, "Xiaomi", () => "Device / Mobile"],
+    [/(ubuntu|canonical)/, "Ubuntu", () => "Ubuntu Linux"],
+    [/(debian)/, "Debian", () => "Debian Linux"],
+    [/(suse\b|opensuse)/, "SUSE", () => "SUSE Linux"],
+    [/(linux kernel)/, "Linux", () => "Linux Kernel"],
+    [/(adobe|acrobat|coldfusion|experience manager)/, "Adobe", () => /coldfusion/.test(t) ? "ColdFusion" : "Acrobat / AEM"],
+    [/(apple|\bios\b|macos|safari|ipados)/, "Apple", () => /macos/.test(t) ? "macOS" : "iOS / Safari"],
+    [/(mitel|micollab|mivoice|nupoint)/, "Mitel", () => /micollab/.test(t) ? "MiCollab" : /mivoice/.test(t) ? "MiVoice" : /nupoint/.test(t) ? "NuPoint" : "Communications"],
+    [/(acronis)/, "Acronis", () => /backup|cyber protect/.test(t) ? "Cyber Protect / Backup" : "Acronis Platform"],
+    [/(llama\.cpp|ggml)/, "llama.cpp", () => "LLM Runtime"],
+    [/(trustlynx)/, "TrustLynx", () => "SignBox"],
+    [/(siemens)/, "Siemens", () => "ICS / SCADA"],
+    [/(schneider electric)/, "Schneider Electric", () => "ICS / SCADA"],
+    [/(rockwell automation|allen-bradley)/, "Rockwell Automation", () => "ICS / SCADA"],
+    [/(honeywell)/, "Honeywell", () => "ICS / SCADA"],
+    [/(mitsubishi electric)/, "Mitsubishi Electric", () => "ICS / SCADA"],
+    [/(servicenow)/, "ServiceNow", () => "Now Platform"],
+    [/(solarwinds)/, "SolarWinds", () => "Orion / Web Help Desk"],
+    [/(splunk)/, "Splunk", () => "Splunk Enterprise"],
+    [/(dell\b|poweredge|idrac|openmanage|vxrail)/, "Dell", () => /idrac/.test(t) ? "iDRAC" : "Enterprise Infra"],
+    [/(\bhpe\b|hewlett packard|proliant|\bilo\b|aruba)/, "HPE", () => classifyHpe(t).product]
+  ];
+
   if (!v) {
-    const pick = [
-      [/(3scale|openshift|red hat|\brhel\b|keycloak|wildfly|jboss)/, "Red Hat", () => /3scale/.test(t) ? "3scale Operator" : /openshift/.test(t) ? "OpenShift" : /keycloak/.test(t) ? "Keycloak" : "Enterprise Linux"],
-      [/(amazon web services|\baws\b|amazon eks|amazon ec2|amazon s3|aws iam|aws lambda|cloudfront)/, "AWS", () => /\beks\b/.test(t) ? "EKS" : /\bec2\b/.test(t) ? "EC2" : "Cloud Services"],
-      [/(google cloud|\bgcp\b|\bgke\b|bigquery|cloud run)/, "Google Cloud", () => /\bgke\b/.test(t) ? "GKE" : "GCP"],
-      [/(google chrome|chromium)/, "Google", () => "Chrome"],
-      [/(mozilla firefox|thunderbird)/, "Mozilla", () => /thunderbird/.test(t) ? "Thunderbird" : "Firefox"],
-      [/(microsoft|windows|azure|entra id|office 365|microsoft 365|sharepoint|exchange server|internet information services|\biis\b|hyper-v|sql server|\.net)/, "Microsoft", () => /azure|entra id/.test(t) ? "Azure / Entra ID" : /exchange/.test(t) ? "Exchange Server" : /sharepoint/.test(t) ? "SharePoint" : /\biis\b/.test(t) ? "IIS" : /hyper-v/.test(t) ? "Hyper-V" : /sql server/.test(t) ? "SQL Server" : /edge/.test(t) ? "Edge" : "Windows"],
-      [/(vmware|broadcom.*(esxi|vcenter|vsphere|nsx|cloud foundation|aria|horizon)|esxi\b|vcenter|vsphere)/, "VMware / Broadcom", () => /vcenter/.test(t) ? "vCenter Server" : /esxi/.test(t) ? "ESXi" : /nsx/.test(t) ? "NSX" : "vSphere / VMware"],
-      [/(\bcisco\b|secure firewall|ios xe|ios xr|catalyst|meraki|anyconnect|sd-wan)/, "Cisco", () => /asa|ftd|secure firewall/.test(t) ? "Secure Firewall ASA / FTD" : /ios xe/.test(t) ? "IOS XE" : "Network Infrastructure"],
-      [/(palo alto|pan-os|globalprotect|panorama)/, "Palo Alto Networks", () => /globalprotect/.test(t) ? "GlobalProtect / PAN-OS" : "PAN-OS"],
-      [/(fortinet|fortigate|fortios|fortiweb|forticlient|fortimanager|fortianalyzer|fortiproxy)/, "Fortinet", () => /fortiweb/.test(t) ? "FortiWeb" : /forticlient/.test(t) ? "FortiClient" : /fortimanager/.test(t) ? "FortiManager" : "FortiGate / FortiOS"],
-      [/(check point|checkpoint|gaia os|quantum gateway)/, "Check Point", () => "Quantum / VPN"],
-      [/(sophos|sfos)/, "Sophos", () => "Firewall / Endpoint"],
-      [/(watchguard|firebox)/, "WatchGuard", () => "Firebox"],
-      [/(barracuda)/, "Barracuda", () => "Security Appliance"],
-      [/(veeam)/, "Veeam", () => /backup/.test(t) ? "Backup & Replication" : "Veeam Platform"],
-      [/(commvault)/, "Commvault", () => "Backup Platform"],
-      [/(rubrik)/, "Rubrik", () => "Data Security"],
-      [/(cohesity)/, "Cohesity", () => "DataProtect"],
-      [/(netapp)/, "NetApp", () => "ONTAP / Storage"],
-      [/(nutanix)/, "Nutanix", () => "Cloud Platform"],
-      [/(proxmox)/, "Proxmox", () => "Proxmox VE"],
-      [/(supermicro)/, "Supermicro", () => "BMC / Firmware"],
-      [/(lenovo)/, "Lenovo", () => "System / Firmware"],
-      [/(ivanti|pulse secure|connect secure|epmm)/, "Ivanti", () => "Connect Secure / EPM"],
-      [/(citrix|netscaler)/, "Citrix", () => "NetScaler ADC / Gateway"],
-      [/(\bf5\b|big-ip|big-iq)/, "F5", () => "BIG-IP"],
-      [/(juniper|junos)/, "Juniper", () => "Junos OS"],
-      [/(sonicwall|sonicos)/, "SonicWall", () => "SonicOS / Firewall"],
-      [/(ubiquiti|\bunifi\b|edgeos)/, "Ubiquiti", () => "UniFi"],
-      [/(zscaler)/, "Zscaler", () => "Zero Trust / Client"],
-      [/(netskope)/, "Netskope", () => "SASE Client"],
-      [/(openvpn)/, "OpenVPN", () => "Access Server"],
-      [/(crowdstrike)/, "CrowdStrike", () => "Falcon"],
-      [/(tenable|nessus)/, "Tenable", () => "Nessus / Platform"],
-      [/(qualys)/, "Qualys", () => "Cloud Platform"],
-      [/(rapid7)/, "Rapid7", () => "Insight / Platform"],
-      [/(cyberark)/, "CyberArk", () => "Identity / PAM"],
-      [/(beyondtrust)/, "BeyondTrust", () => "PAM / Remote Support"],
-      [/(kubernetes|\bk8s\b|ingress-nginx|kubectl|kubelet|\betcd\b|helm\b|rancher)/, "Kubernetes", () => /ingress-nginx/.test(t) ? "Ingress-NGINX" : /rancher/.test(t) ? "Rancher" : "Kubernetes Cluster"],
-      [/(docker|containerd|podman|moby)/, "Docker", () => /containerd/.test(t) ? "containerd" : "Docker Engine"],
-      [/(cloudflare)/, "Cloudflare", () => "Cloudflare Platform"],
-      [/(okta\b)/, "Okta", () => "Identity Cloud"],
-      [/(oracle\b|weblogic|peoplesoft|e-business suite)/, "Oracle", () => /weblogic/.test(t) ? "WebLogic Server" : "Oracle Enterprise"],
-      [/(\bsap\b|netweaver|s\/4hana|sapgui)/, "SAP", () => /netweaver/.test(t) ? "NetWeaver" : "SAP Enterprise"],
-      [/(\bibm\b|websphere|qradar|db2|maximo|aix\b)/, "IBM", () => /websphere/.test(t) ? "WebSphere" : /qradar/.test(t) ? "QRadar" : "IBM Enterprise"],
-      [/(manageengine|zohocorp)/, "ManageEngine / Zoho", () => "IT Management"],
-      [/(progress software|moveit|whatsup gold|flowmon|loadmaster|\bkemp\b)/, "Progress", () => /moveit/.test(t) ? "MOVEit" : /whatsup/.test(t) ? "WhatsUp Gold" : /flowmon/.test(t) ? "Flowmon" : "LoadMaster"],
-      [/(connectwise|screenconnect)/, "ConnectWise", () => "ScreenConnect"],
-      [/(crushftp)/, "CrushFTP", () => "MFT Server"],
-      [/(goanywhere|fortra)/, "Fortra", () => "GoAnywhere MFT"],
-      [/(cleo\b|vltrader|lexicom)/, "Cleo", () => "MFT / Integration"],
-      [/(papercut)/, "PaperCut", () => "MF / NG"],
-      [/(jetbrains|teamcity|intellij)/, "JetBrains", () => /teamcity/.test(t) ? "TeamCity" : "Developer Tools"],
-      [/(hashicorp|terraform|consul\b|nomad\b)/, "HashiCorp", () => /terraform/.test(t) ? "Terraform" : /vault/.test(t) ? "Vault" : "Infrastructure"],
-      [/(grafana)/, "Grafana", () => "Observability"],
-      [/(prometheus)/, "Prometheus", () => "Monitoring"],
-      [/(elasticsearch|kibana|logstash|opensearch)/, "Elastic", () => /kibana/.test(t) ? "Kibana" : /opensearch/.test(t) ? "OpenSearch" : "Elasticsearch"],
-      [/(mongodb)/, "MongoDB", () => "Database"],
-      [/(postgresql|pgbouncer)/, "PostgreSQL", () => "Database"],
-      [/(mysql)/, "MySQL", () => "Database"],
-      [/(mariadb)/, "MariaDB", () => "Database"],
-      [/(redis\b)/, "Redis", () => "In-Memory Store"],
-      [/(gitlab)/, "GitLab", () => "GitLab CE / EE"],
-      [/(jenkins)/, "Jenkins", () => "Jenkins CI"],
-      [/(atlassian|confluence|jira|bitbucket)/, "Atlassian", () => /confluence/.test(t) ? "Confluence" : /jira/.test(t) ? "Jira" : "Atlassian Server"],
-      [/(apache|tomcat|activemq|ofbiz|struts)/, "Apache", () => /tomcat/.test(t) ? "Tomcat" : "HTTP Server"],
-      [/(nginx|haproxy|traefik|envoy)/, "NGINX / Proxy", () => /nginx/.test(t) ? "NGINX" : "Reverse Proxy"],
-      [/(spring framework|spring boot|spring security)/, "Spring", () => "Framework"],
-      [/(strapi)/, "Strapi", () => "Headless CMS"],
-      [/(ghost cms)/, "Ghost", () => "CMS"],
-      [/(craft cms)/, "Craft CMS", () => "CMS"],
-      [/(typo3)/, "TYPO3", () => "CMS"],
-      [/(magento)/, "Magento", () => "E-Commerce"],
-      [/(prestashop)/, "PrestaShop", () => "E-Commerce"],
-      [/(moodle)/, "Moodle", () => "LMS"],
-      [/(joomla)/, "Joomla", () => "CMS"],
-      [/(drupal)/, "Drupal", () => "CMS"],
-      [/(mediawiki)/, "MediaWiki", () => "Wiki"],
-      [/(nextcloud)/, "Nextcloud", () => "Collaboration"],
-      [/(owncloud)/, "ownCloud", () => "File Sync"],
-      [/(glpi)/, "GLPI", () => "ITSM"],
-      [/(dolibarr)/, "Dolibarr", () => "ERP / CRM"],
-      [/(osticket)/, "osTicket", () => "Ticketing"],
-      [/(liferay)/, "Liferay", () => "DXP"],
-      [/(matomo)/, "Matomo", () => "Analytics"],
-      [/(sourcecodester)/, "SourceCodester", () => "PHP App"],
-      [/(code-projects)/, "Code-Projects", () => "PHP App"],
-      [/(phpgurukul)/, "PHPGurukul", () => "PHP App"],
-      [/(campcodes)/, "Campcodes", () => "PHP App"],
-      [/(kashipara)/, "Kashipara", () => "PHP App"],
-      [/(thinkphp)/, "ThinkPHP", () => "PHP Framework"],
-      [/(ruoyi)/, "RuoYi", () => "Admin Framework"],
-      [/(jeecg)/, "JeecgBoot", () => "Low-Code Platform"],
-      [/(yonyou)/, "Yonyou", () => "ERP"],
-      [/(weaver e-cology)/, "Weaver", () => "E-Cology"],
-      [/(seeyon)/, "Seeyon", () => "OA"],
-      [/(langchain)/, "LangChain", () => "AI Framework"],
-      [/(vllm)/, "vLLM", () => "LLM Serving"],
-      [/(ollama)/, "Ollama", () => "LLM Runtime"],
-      [/(comfyui)/, "ComfyUI", () => "AI Workflow"],
-      [/(mlflow)/, "MLflow", () => "MLOps"],
-      [/(ray\b.*anyscale|anyscale)/, "Anyscale Ray", () => "AI Compute"],
-      [/(ruby on rails)/, "Ruby on Rails", () => "Web Framework"],
-      [/(django|flask|fastapi|\bpython\b)/, "Python", () => /django/.test(t) ? "Django" : /fastapi/.test(t) ? "FastAPI" : /flask/.test(t) ? "Flask" : "Runtime"],
-      [/(\bphp\b|laravel|symfony)/, "PHP", () => /laravel/.test(t) ? "Laravel" : /symfony/.test(t) ? "Symfony" : "PHP Runtime"],
-      [/(wordpress|elementor|woocommerce)/, "WordPress", () => "WordPress Plugin"],
-      [/(node\.js|nodejs|next\.js|nextjs)/, "Node.js", () => /next\.?js/.test(t) ? "Next.js" : "Node.js Runtime"],
-      [/(openssh)/, "OpenSSH", () => "OpenSSH Server"],
-      [/(openssl)/, "OpenSSL", () => "OpenSSL"],
-      [/(qnap)/, "QNAP", () => "NAS / QTS"],
-      [/(synology)/, "Synology", () => "NAS / DSM"],
-      [/(d-link)/, "D-Link", () => "Router / Device"],
-      [/(totolink)/, "TOTOLINK", () => "Router / Extender"],
-      [/(tenda\b)/, "Tenda", () => "Router"],
-      [/(tp-link)/, "TP-Link", () => "Router / Omada"],
-      [/(zyxel)/, "Zyxel", () => "Router / Firewall"],
-      [/(mikrotik|routeros)/, "MikroTik", () => "RouterOS"],
-      [/(draytek|vigor)/, "DrayTek", () => "Router"],
-      [/(netgear)/, "Netgear", () => "Router / Switch"],
-      [/(linksys)/, "Linksys", () => "Router"],
-      [/(hikvision)/, "Hikvision", () => "IP Camera / NVR"],
-      [/(dahua)/, "Dahua", () => "IP Camera / NVR"],
-      [/(huawei)/, "Huawei", () => "Network / Device"],
-      [/(zte\b)/, "ZTE", () => "Network / Device"],
-      [/(ruijie)/, "Ruijie", () => "Network / Device"],
-      [/(asuswrt|asus router)/, "ASUS", () => "Router"],
-      [/(nvidia)/, "NVIDIA", () => "GPU / Driver"],
-      [/(intel\b)/, "Intel", () => "CPU / Driver"],
-      [/(\bamd\b)/, "AMD", () => "CPU / Firmware"],
-      [/(qualcomm)/, "Qualcomm", () => "Chipset"],
-      [/(mediatek)/, "MediaTek", () => "Chipset"],
-      [/(samsung)/, "Samsung", () => "Device / Mobile"],
-      [/(xiaomi)/, "Xiaomi", () => "Device / Mobile"],
-      [/(ubuntu|canonical)/, "Ubuntu", () => "Ubuntu Linux"],
-      [/(debian)/, "Debian", () => "Debian Linux"],
-      [/(suse\b|opensuse)/, "SUSE", () => "SUSE Linux"],
-      [/(linux kernel)/, "Linux", () => "Linux Kernel"],
-      [/(adobe|acrobat|coldfusion|experience manager)/, "Adobe", () => /coldfusion/.test(t) ? "ColdFusion" : "Acrobat / AEM"],
-      [/(apple|\bios\b|macos|safari|ipados)/, "Apple", () => /macos/.test(t) ? "macOS" : "iOS / Safari"],
-      [/(mitel|micollab|mivoice|nupoint)/, "Mitel", () => /micollab/.test(t) ? "MiCollab" : /mivoice/.test(t) ? "MiVoice" : /nupoint/.test(t) ? "NuPoint" : "Communications"],
-      [/(acronis)/, "Acronis", () => /backup|cyber protect/.test(t) ? "Cyber Protect / Backup" : "Acronis Platform"],
-      [/(llama\.cpp|ggml)/, "llama.cpp", () => "LLM Runtime"],
-      [/(linkpi)/, "LinkPi", () => "ENC Encoder"],
-      [/(trustlynx)/, "TrustLynx", () => "SignBox"],
-      [/(siemens)/, "Siemens", () => "ICS / SCADA"],
-      [/(schneider electric)/, "Schneider Electric", () => "ICS / SCADA"],
-      [/(rockwell automation|allen-bradley)/, "Rockwell Automation", () => "ICS / SCADA"],
-      [/(honeywell)/, "Honeywell", () => "ICS / SCADA"],
-      [/(mitsubishi electric)/, "Mitsubishi Electric", () => "ICS / SCADA"],
-      [/(servicenow)/, "ServiceNow", () => "Now Platform"],
-      [/(solarwinds)/, "SolarWinds", () => "Orion / Web Help Desk"],
-      [/(splunk)/, "Splunk", () => "Splunk Enterprise"],
-      [/(dell\b|poweredge|idrac|openmanage|vxrail)/, "Dell", () => /idrac/.test(t) ? "iDRAC" : "Enterprise Infra"],
-      [/(\bhpe\b|hewlett packard|proliant|\bilo\b|aruba)/, "HPE", () => /aruba/.test(t) ? "Aruba Networking" : "Enterprise Infra"]
-    ];
     for (const [re, vend, prodFn] of pick) {
       if (re.test(t)) {
         v = vend;
         p = p || prodFn();
         break;
+      }
+    }
+  }
+
+  // Normalize HPE into HPE Networking vs HPE Servers
+  if (v === "HPE" || v === "HPE Networking" || v === "HPE Servers") {
+    const hpe = classifyHpe(t);
+    v = hpe.vendor;
+    if (!p) p = hpe.product;
+  }
+
+  // When vendor is already known (e.g. CNA / feed / ref), still fill missing product consistently
+  if (v && !p) {
+    const named = extractVendorNamedProduct(v, desc);
+    if (named) {
+      p = named;
+    } else {
+      const vLow = v.toLowerCase();
+      for (const [, vend, prodFn] of pick) {
+        if (vend.toLowerCase() === vLow) {
+          p = prodFn();
+          break;
+        }
       }
     }
   }
@@ -660,6 +805,10 @@ export function extractVendorProduct({ vendor = "", product = "", text = "" }) {
     }
   }
 
+  if (p && v && p.toLowerCase() === v.toLowerCase()) {
+    p = "";
+  }
+
   const isCloud = CLOUD_RE.test(t);
   return {
     vendor: v,
@@ -671,10 +820,11 @@ export function extractVendorProduct({ vendor = "", product = "", text = "" }) {
 }
 
 export function classifyRadarItem(raw) {
-  const text = `${raw.vendor || ""} ${raw.product || ""} ${raw.title || ""} ${raw.summary || ""}`;
+  const combinedText = [raw.title || "", raw.summary || ""].filter(Boolean).join(" ").trim();
+  const text = `${raw.vendor || ""} ${raw.product || ""} ${combinedText}`;
   const infra = matchPriorityInfra(text);
   const hunt = matchHuntQuery(text);
-  const vp = extractVendorProduct({ vendor: raw.vendor, product: raw.product, text: raw.summary || raw.title || "" });
+  const vp = extractVendorProduct({ vendor: raw.vendor, product: raw.product, text: combinedText });
   const browser = isBrowserText(text);
   return {
     vendor: vp.vendor,

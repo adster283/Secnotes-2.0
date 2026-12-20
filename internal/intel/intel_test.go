@@ -170,3 +170,43 @@ func TestHandleCVEDetailUsesShodanCVEPathAndMergesCPEs(t *testing.T) {
 		t.Fatalf("expected parsed Shodan CPE affected row, got %+v", aff)
 	}
 }
+
+func TestExternalTriageLinks(t *testing.T) {
+	linkMap := func(items []map[string]string) map[string]string {
+		m := map[string]string{}
+		for _, it := range items {
+			m[it["id"]] = it["url"]
+		}
+		return m
+	}
+
+	domLinks := linkMap(buildExternalTriageLinks("domain", "example.com", "example.com"))
+	if domLinks["crtsh"] != "https://crt.sh/?q=example.com" {
+		t.Fatalf("unexpected crt.sh link: %q", domLinks["crtsh"])
+	}
+	if !strings.Contains(domLinks["shodan"], "hostname%3Aexample.com") {
+		t.Fatalf("unexpected shodan domain link: %q", domLinks["shodan"])
+	}
+
+	ip4Links := linkMap(buildExternalTriageLinks("ip", "1.1.1.1", "1.1.1.1"))
+	if ip4Links["otx"] != "https://otx.alienvault.com/indicator/IPv4/1.1.1.1" {
+		t.Fatalf("unexpected OTX IPv4 link: %q", ip4Links["otx"])
+	}
+
+	hash := strings.Repeat("a", 64)
+	hashLinks := linkMap(buildExternalTriageLinks("hash", hash, hash))
+	if hashLinks["metadefender"] != "https://metadefender.opswat.com/results/file/"+hash+"/hash/overview" {
+		t.Fatalf("unexpected MetaDefender link: %q", hashLinks["metadefender"])
+	}
+	if !strings.Contains(hashLinks["malwarebazaar"], "search=sha256%3A"+hash) {
+		t.Fatalf("unexpected MalwareBazaar link: %q", hashLinks["malwarebazaar"])
+	}
+	if !strings.Contains(hashLinks["anyrun"], "submissions/?query=") {
+		t.Fatalf("unexpected ANY.RUN link: %q", hashLinks["anyrun"])
+	}
+
+	urlLinks := linkMap(buildExternalTriageLinks("url", "https://example.com/login", "example.com"))
+	if !strings.HasPrefix(urlLinks["virustotal"], "https://www.virustotal.com/gui/url/") {
+		t.Fatalf("unexpected VirusTotal URL link: %q", urlLinks["virustotal"])
+	}
+}

@@ -1079,7 +1079,7 @@ func (m *Manager) RunBatchAdvisories(ctx context.Context) Snapshot {
 				return
 			}
 			maxItems := 5
-			if fd.ID == "cisa-adv" {
+			if fd.ID == "cisa-adv" || fd.ID == "redhat" {
 				maxItems = 12
 			}
 			_, items := m.FetchConditionalFeed(ctx, fd.ID, fd.URL, maxItems, 4500*time.Millisecond)
@@ -1093,7 +1093,9 @@ func (m *Manager) RunBatchAdvisories(ctx context.Context) Snapshot {
 	for fo := range outCh {
 		kept := 0
 		capPerFeed := 5
-		if fo.feed.ID == "cisa-adv" {
+		if fo.feed.ID == "redhat" {
+			capPerFeed = 10
+		} else if fo.feed.ID == "cisa-adv" {
 			capPerFeed = 6
 		}
 		for _, item := range fo.items {
@@ -1132,7 +1134,7 @@ func (m *Manager) RunBatchAdvisories(ctx context.Context) Snapshot {
 				PublishedAt:     item.PublishedAt,
 				Date:            item.Date,
 				IsFresh48h:      isFreshHours(item.PublishedAt, 48),
-				VendorProject:   firstNonEmpty(fo.feed.Vendor, meta.Vendor),
+				VendorProject:   firstNonEmpty(meta.Vendor, fo.feed.Vendor),
 				Vendor:          meta.Vendor,
 				VendorKey:       meta.VendorKey,
 				Product:         meta.Product,

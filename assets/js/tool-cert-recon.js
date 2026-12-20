@@ -96,7 +96,7 @@
     replace($("cr-pivots"),
       el("a", { class: "mini-tab", href: `/tools/ip-domain/?q=${dEnc}` }, "🔍 Threat Triage ↗"),
       el("a", { class: "mini-tab", href: `/tools/email-dns/?domain=${dEnc}` }, "🛡 Email DNS ↗"),
-      el("a", { class: "mini-tab", href: `https://crt.sh/?q=%25.${dEnc}`, target: "_blank", rel: "noopener noreferrer" }, "crt.sh ↗"),
+      el("a", { class: "mini-tab", href: `https://crt.sh/?q=${dEnc}`, target: "_blank", rel: "noopener noreferrer" }, "crt.sh ↗"),
       shareBtn
     );
 

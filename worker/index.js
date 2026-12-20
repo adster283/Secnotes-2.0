@@ -106,6 +106,10 @@ function attachStaticSecurityHeaders(res) {
   if (!headers.has("Referrer-Policy")) headers.set("Referrer-Policy", "no-referrer");
   if (!headers.has("Permissions-Policy")) headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
   if (!headers.has("Strict-Transport-Security")) headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  const ct = (headers.get("Content-Type") || "").toLowerCase();
+  if (ct.includes("text/html")) {
+    headers.set("Cache-Control", "no-cache");
+  }
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 

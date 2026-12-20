@@ -3,7 +3,6 @@
 {{ $huntingPages := where (where site.RegularPages "Section" "hunting").ByDate.Reverse "Layout" "ne" "builder" }}
 {{ $templatePages := where $huntingPages "Params.queryType" "template" }}
 {{ $standardHunts := where $huntingPages "Params.queryType" "ne" "template" }}
-{{ $projectPages := (where site.RegularPages "Section" "projects").ByDate.Reverse }}
 {{ $guidePages := where site.RegularPages "Section" "guides" }}
 
 <!-- Breaking / High-Signal Flash Banner (hydrated dynamically from /api/radar.json) -->
@@ -222,7 +221,7 @@
   </div>
 </section>
 
-<!-- 3. Static Featured Hunting Templates, KQL Queries, Guides & Projects -->
+<!-- 3. Static Featured Hunting Templates, KQL Queries & Guides -->
 <div class="home-content-grid">
   <section aria-label="Hunting Templates and KQL Queries">
     <div class="section-head">
@@ -270,9 +269,9 @@
     </div>
   </section>
 
-  <section aria-label="Technical Guides, Useful Resources and Projects">
+  <section aria-label="Technical Guides and Useful Resources">
     <div class="section-head">
-      <h2 class="section-title"><span class="hash">#</span> Guides, Useful Resources &amp; Projects</h2>
+      <h2 class="section-title"><span class="hash">#</span> Guides &amp; Useful Resources</h2>
       <div class="section-controls">
         <a class="section-more" href="{{ "/wiki/" | relURL }}">Resources →</a>
         <a class="section-more" href="{{ "/guides/" | relURL }}">Guides →</a>
@@ -302,18 +301,6 @@
         </div>
         <h3 class="feed-card-title">{{ .Title }}</h3>
         <p class="feed-card-summary">{{ .Params.summary | default .Summary | plainify | truncate 160 }}</p>
-      </a>
-      {{ end }}
-
-      {{ range first 2 $projectPages }}
-      <a class="feed-card" href="{{ .RelPermalink }}">
-        <div class="feed-card-meta">
-          <span class="badge badge-accent">PROJECT</span>
-          {{ range first 3 .Params.stack }}<span class="badge badge-muted">{{ . }}</span>{{ end }}
-          <span>{{ .Date.Format "2006-01-02" }}</span>
-        </div>
-        <h3 class="feed-card-title">{{ .Title }}</h3>
-        <p class="feed-card-summary">{{ .Summary | plainify | truncate 160 }}</p>
       </a>
       {{ end }}
     </div>

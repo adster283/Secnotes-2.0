@@ -5594,3 +5594,147 @@ body.tv-showcase-mode .tv-hud-actions:focus-within {
     height: 60vh;
   }
 }
+
+/* ============================================================================
+   Collapsible Multi-Version Vendor Advisory Bundles
+   ============================================================================ */
+.radar-bundle-bar {
+  margin-top: 0.45rem;
+}
+.radar-bundle-toggle {
+  font-size: 0.74rem;
+  padding: 0.22rem 0.62rem;
+}
+.radar-bundle-chip {
+  font-size: 0.68rem;
+  padding: 0.1rem 0.4rem;
+}
+.radar-bundle-children {
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border-left: 2px solid var(--accent);
+  background: var(--bg-subtle, rgba(255, 255, 255, 0.03));
+  border-radius: 0 6px 6px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.radar-bundle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.25rem 0;
+  border-bottom: 1px dashed var(--border);
+}
+.radar-bundle-row:last-child {
+  border-bottom: none;
+}
+.radar-bundle-row-main {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+.radar-bundle-link {
+  color: var(--text);
+  font-size: 0.8rem;
+  text-decoration: none;
+  word-break: break-word;
+}
+.radar-bundle-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+body.tv-showcase-mode .radar-bundle-children.is-hidden {
+  display: none;
+}
+
+/* ============================================================================
+   Email DNS Auditor Info Drawers & Blocklist / RBL Grid
+   ============================================================================ */
+.dns-card-head-left {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.dns-info-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.dns-info-btn:hover,
+.dns-info-btn[aria-expanded="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.08);
+}
+.dns-info-drawer {
+  margin: 0.45rem 0 0.6rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--bg-subtle, rgba(255, 255, 255, 0.03));
+  font-size: 0.78rem;
+  line-height: 1.48;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.dns-info-drawer ul {
+  margin: 0.15rem 0 0.15rem 1.15rem;
+  padding: 0;
+}
+.dns-info-drawer li {
+  margin-bottom: 0.2rem;
+}
+.dns-alignment-box {
+  margin-bottom: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--cyan, #22d3ee);
+  border-radius: 8px;
+  background: var(--bg-subtle, rgba(255, 255, 255, 0.03));
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.dns-rbl-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+.dns-rbl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.78rem;
+}
+.dns-intel-results {
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px dashed var(--border);
+  font-size: 0.78rem;
+}
+

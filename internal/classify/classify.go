@@ -17,8 +17,25 @@ var (
 	upperAcroRe   = regexp.MustCompile(`^[A-Z0-9]+$`)
 
 	virtRe = regexp.MustCompile(`(vmware|broadcom.*(esxi|vcenter|vsphere|nsx|cloud foundation|aria|horizon|workstation)|esxi\b|vcenter|vsphere|hyper-v|hyperv|veeam|commvault|rubrik|cohesity|nutanix|proxmox)`)
-	netRe  = regexp.MustCompile(`(\bcisco\b|asa\b.*cisco|cisco.*(asa|ftd|ios xe|ios xr|anyconnect|secure client|secure firewall|meraki|ise|nx-os|catalyst)|palo alto|pan-os|globalprotect|ubiquiti|\bunifi\b|edgeos|edgerouter|fortinet|fortios|fortigate|fortiweb|fortimanager|fortianalyzer|fortiproxy|forticlient|fortimail|fortisiem|zscaler|netskope|ivanti|pulse secure|connect secure|citrix|netscaler|\bf5\b.*big-i[pq]|big-ip|big-iq|juniper|junos|sonicwall|sonicos|check point|sophos|watchguard|barracuda|netapp)`)
-	msftRe = regexp.MustCompile(`(\bmicrosoft\b|windows server|windows \d+|windows vista|windows kernel|win32k|exchange server|sharepoint|internet information services|\biis\b|active directory|\badfs\b|entra id|azure\b|microsoft 365|office 365|sql server|\bsccm\b|configmgr|intune|winrm|kerberos.*microsoft)`)
+	netRe           = regexp.MustCompile(`(\bcisco\b|asa\b.*cisco|cisco.*(asa|ftd|ios xe|ios xr|anyconnect|secure client|secure firewall|meraki|ise|nx-os|catalyst)|palo alto|pan-os|globalprotect|ubiquiti|\bunifi\b|edgeos|edgerouter|fortinet|fortios|fortigate|fortiweb|fortimanager|fortianalyzer|fortiproxy|forticlient|fortimail|fortisiem|zscaler|netskope|ivanti|pulse secure|connect secure|citrix|netscaler|\bf5\b.*big-i[pq]|big-ip|big-iq|juniper|junos|sonicwall|sonicos|check point|sophos|watchguard|barracuda|netapp|hpe networking|aruba|clearpass|comware|aos-cx)`)
+	msftRe          = regexp.MustCompile(`(\bmicrosoft\b|windows server|windows \d+|windows vista|windows kernel|win32k|exchange server|sharepoint|internet information services|\biis\b|active directory|\badfs\b|entra id|azure\b|microsoft 365|office 365|sql server|\bsccm\b|configmgr|intune|winrm|kerberos.*microsoft)`)
+	hpeNetRe        = regexp.MustCompile(`(?i)(aruba|arubaos|aos-cx|aos-s|clearpass|airwave|instant on|mobility conductor|mobility controller|mobility master|edgeconnect|silver peak|comware|procurve|officeconnect|flexnetwork|flexfabric|\bimc\b|intelligent management center|campus ap|access point|wireless lan|wlan|sd-wan|hpe network|network switch|\bswitch(?:es)?\b|\brouter\b|ap-\d{3}|cx \d{4})`)
+	hpeServerStrong = regexp.MustCompile(`(?i)(proliant|\bilo\b|integrated lights-out|oneview|synergy|storeonce|alletra|nimble|simplivity)`)
+	hpeNetStrong    = regexp.MustCompile(`(?i)(aruba|arubaos|aos-cx|aos-s|clearpass|airwave|edgeconnect|comware|procurve|\bimc\b|access point|wireless|wlan|sd-wan|network switch|\bswitch(?:es)?\b|\brouter\b|cx \d{4})`)
+
+	rhsaPkgRe       = regexp.MustCompile(`(?i)RHSA-\d{4}:\d+:\s*(?:Critical|Important|Moderate|Low):\s*([A-Za-z0-9._:+/-]+)`)
+	usnPkgRe        = regexp.MustCompile(`(?i)USN-\d+-\d+:\s*([A-Za-z0-9._+-]+)\s+vulnerabilit`)
+	dsaPkgRe        = regexp.MustCompile(`(?i)DSA-\d+-\d+\s+([A-Za-z0-9._+-]+)`)
+	versionTailRe   = regexp.MustCompile(`(?i)\s+v?\d+(?:\.\d+)+.*$`)
+	versionTokenRe  = regexp.MustCompile(`(?i)^v?\d+(?:\.\d+)+`)
+	productFillerRe = regexp.MustCompile(`(?i)^(security|advisory|advisories|vulnerability|vulnerabilities|multiple|critical|important|moderate|low|update|updates|bulletin|bulletins|patch|patches|release|issue|flaw|for|the|and|with|in|of|to|on|an|a|all|versions?|before|after|through|prior|affecting|allows?|remote|local)$`)
+	phpModRe        = regexp.MustCompile(`^php(?::(\d+(?:\.\d+)*))?$`)
+	pyModRe         = regexp.MustCompile(`^python(?::?(\d+\.\d+)|(\d)(\d+))$`)
+	nodeModRe       = regexp.MustCompile(`^nodejs(?::(\d+(?:\.\d+)*))?$`)
+	pgModRe         = regexp.MustCompile(`^postgresql(?::(\d+(?:\.\d+)*))?$`)
+	rubyModRe       = regexp.MustCompile(`^ruby(?::(\d+(?:\.\d+)*))?$`)
+	mariaModRe      = regexp.MustCompile(`^mariadb(?::(\d+(?:\.\d+)*))?$`)
+	jdkModRe        = regexp.MustCompile(`^java-(\d+(?:\.\d+)*)-openjdk$`)
 
 	wpPlugin1Re = regexp.MustCompile(`(?i)\bThe ([A-Z][A-Za-z0-9 ._-]{1,50}?) plugin for WordPress\b`)
 	wpPlugin2Re = regexp.MustCompile(`(?i)\bWordPress ([A-Z][A-Za-z0-9 ._-]{1,50}?) plugin\b`)
@@ -613,6 +630,7 @@ var vendorRules = []vendorRule{
 	{regexp.MustCompile(`mlflow`), "MLflow", func(string) string { return "MLOps" }},
 	{regexp.MustCompile(`(ray\b.*anyscale|anyscale)`), "Anyscale Ray", func(string) string { return "AI Compute" }},
 	{regexp.MustCompile(`ruby on rails`), "Ruby on Rails", func(string) string { return "Web Framework" }},
+	{regexp.MustCompile(`linkpi`), "LinkPi", func(string) string { return "ENC Encoder" }},
 	{regexp.MustCompile(`(django|flask|fastapi|\bpython\b)`), "Python", func(t string) string {
 		if strings.Contains(t, "django") {
 			return "Django"
@@ -702,7 +720,6 @@ var vendorRules = []vendorRule{
 		return "Acronis Platform"
 	}},
 	{regexp.MustCompile(`(llama\.cpp|ggml)`), "llama.cpp", func(string) string { return "LLM Runtime" }},
-	{regexp.MustCompile(`linkpi`), "LinkPi", func(string) string { return "ENC Encoder" }},
 	{regexp.MustCompile(`trustlynx`), "TrustLynx", func(string) string { return "SignBox" }},
 	{regexp.MustCompile(`siemens`), "Siemens", func(string) string { return "ICS / SCADA" }},
 	{regexp.MustCompile(`schneider electric`), "Schneider Electric", func(string) string { return "ICS / SCADA" }},
@@ -719,10 +736,8 @@ var vendorRules = []vendorRule{
 		return "Enterprise Infra"
 	}},
 	{regexp.MustCompile(`(\bhpe\b|hewlett packard|proliant|\bilo\b|aruba)`), "HPE", func(t string) string {
-		if strings.Contains(t, "aruba") {
-			return "Aruba Networking"
-		}
-		return "Enterprise Infra"
+		_, p := ClassifyHPE(t)
+		return p
 	}},
 }
 
@@ -925,8 +940,160 @@ func MatchHuntQuery(text string) (url, label string, matched bool) {
 	return "/hunting/templates/master-software-cve-exposure-template/", "Hunt Template", false
 }
 
+// ClassifyHPE distinguishes HPE Networking (Aruba, Comware, switches, WLAN, IMC) from HPE Servers & Storage.
+func ClassifyHPE(text string) (vendor, product string) {
+	t := strings.ToLower(text)
+	isNet := hpeNetRe.MatchString(t) && (!hpeServerStrong.MatchString(t) || hpeNetStrong.MatchString(t))
+	if isNet {
+		switch {
+		case strings.Contains(t, "clearpass"):
+			return "HPE Networking", "Aruba ClearPass"
+		case strings.Contains(t, "aos-cx") || regexp.MustCompile(`cx \d{4}`).MatchString(t):
+			return "HPE Networking", "Aruba AOS-CX"
+		case strings.Contains(t, "arubaos") || strings.Contains(t, "mobility conductor") || strings.Contains(t, "mobility controller") || strings.Contains(t, "mobility master"):
+			return "HPE Networking", "ArubaOS"
+		case strings.Contains(t, "instant on"):
+			return "HPE Networking", "Aruba Instant On"
+		case strings.Contains(t, "edgeconnect") || strings.Contains(t, "silver peak"):
+			return "HPE Networking", "Aruba EdgeConnect"
+		case strings.Contains(t, "airwave"):
+			return "HPE Networking", "Aruba AirWave"
+		case strings.Contains(t, "comware"):
+			return "HPE Networking", "HPE Comware"
+		case regexp.MustCompile(`\bimc\b`).MatchString(t) || strings.Contains(t, "intelligent management center"):
+			return "HPE Networking", "HPE IMC"
+		default:
+			return "HPE Networking", "Aruba / Networking"
+		}
+	}
+	switch {
+	case strings.Contains(t, "proliant") || regexp.MustCompile(`\bilo\b`).MatchString(t) || strings.Contains(t, "integrated lights-out"):
+		return "HPE Servers", "ProLiant / iLO"
+	case strings.Contains(t, "oneview"):
+		return "HPE Servers", "OneView"
+	case strings.Contains(t, "synergy"):
+		return "HPE Servers", "Synergy"
+	case strings.Contains(t, "alletra") || strings.Contains(t, "nimble"):
+		return "HPE Servers", "Alletra / Nimble"
+	case strings.Contains(t, "storeonce"):
+		return "HPE Servers", "StoreOnce"
+	case strings.Contains(t, "simplivity"):
+		return "HPE Servers", "SimpliVity"
+	case strings.Contains(t, "superdome"):
+		return "HPE Servers", "Superdome"
+	case strings.Contains(t, "greenlake"):
+		return "HPE Servers", "GreenLake"
+	default:
+		return "HPE Servers", "Servers & Storage"
+	}
+}
+
+func mapRHSAProduct(rawPkg string) string {
+	tok := strings.TrimRight(strings.TrimSpace(rawPkg), ".,;:")
+	if tok == "" {
+		return ""
+	}
+	low := strings.ToLower(tok)
+	if m := phpModRe.FindStringSubmatch(low); m != nil {
+		if m[1] != "" {
+			return "PHP " + m[1]
+		}
+		return "PHP"
+	}
+	if m := pyModRe.FindStringSubmatch(low); m != nil {
+		ver := m[1]
+		if ver == "" {
+			ver = m[2] + "." + m[3]
+		}
+		return "Python " + ver
+	}
+	if low == "python" || low == "python3" {
+		return "Python"
+	}
+	if m := nodeModRe.FindStringSubmatch(low); m != nil {
+		if m[1] != "" {
+			return "Node.js " + m[1]
+		}
+		return "Node.js"
+	}
+	if m := pgModRe.FindStringSubmatch(low); m != nil {
+		if m[1] != "" {
+			return "PostgreSQL " + m[1]
+		}
+		return "PostgreSQL"
+	}
+	if m := rubyModRe.FindStringSubmatch(low); m != nil {
+		if m[1] != "" {
+			return "Ruby " + m[1]
+		}
+		return "Ruby"
+	}
+	if m := mariaModRe.FindStringSubmatch(low); m != nil {
+		if m[1] != "" {
+			return "MariaDB " + m[1]
+		}
+		return "MariaDB"
+	}
+	if m := jdkModRe.FindStringSubmatch(low); m != nil {
+		return "OpenJDK " + m[1]
+	}
+	switch low {
+	case "kernel", "kernel-rt":
+		return "RHEL Kernel"
+	case "httpd":
+		return "Apache HTTP Server"
+	case "openssl":
+		return "OpenSSL"
+	case "openssh":
+		return "OpenSSH"
+	case "firefox":
+		return "Firefox"
+	case "thunderbird":
+		return "Thunderbird"
+	case "chromium":
+		return "Chromium"
+	}
+	if strings.Contains(low, "openshift") || strings.HasPrefix(low, "rhocp") {
+		return "OpenShift"
+	}
+	if strings.Contains(tok, ":") {
+		parts := strings.SplitN(tok, ":", 2)
+		return strings.TrimSpace(HumanizeVendorName(parts[0]) + " " + parts[1])
+	}
+	return HumanizeVendorName(tok)
+}
+
+func extractVendorNamedProduct(vendor, text string) string {
+	v := strings.TrimSpace(vendor)
+	if len(v) < 3 || text == "" {
+		return ""
+	}
+	re, err := regexp.Compile(`\b` + regexp.QuoteMeta(v) + `\s+([A-Z][A-Za-z0-9._-]+(?:\s+[A-Z0-9][A-Za-z0-9._-]*){0,2})`)
+	if err != nil {
+		return ""
+	}
+	m := re.FindStringSubmatch(text)
+	if len(m) < 2 {
+		return ""
+	}
+	var kept []string
+	for _, w := range strings.Fields(m[1]) {
+		cleanW := strings.TrimRight(w, ",:;.()")
+		if cleanW == "" || productFillerRe.MatchString(cleanW) || versionTokenRe.MatchString(cleanW) {
+			break
+		}
+		kept = append(kept, cleanW)
+	}
+	cand := strings.TrimSpace(strings.Join(kept, " "))
+	if len(cand) < 2 || len(cand) > 44 || strings.EqualFold(cand, v) {
+		return ""
+	}
+	return cand
+}
+
 func cleanCandidate(raw string) string {
 	s := strings.TrimRight(strings.TrimSpace(raw), ",:;.")
+	s = strings.TrimSpace(versionTailRe.ReplaceAllString(s, ""))
 	if len(s) < 3 || len(s) > 60 {
 		return ""
 	}
@@ -939,29 +1106,57 @@ func cleanCandidate(raw string) string {
 
 // ClassifyRadarItem computes full vendor, product, infra, and hunt-template metadata.
 func ClassifyRadarItem(vendor, product, title, summary string) Meta {
-	text := strings.TrimSpace(strings.Join([]string{vendor, product, title, summary}, " "))
+	combinedParts := make([]string, 0, 2)
+	if strings.TrimSpace(title) != "" {
+		combinedParts = append(combinedParts, strings.TrimSpace(title))
+	}
+	if strings.TrimSpace(summary) != "" {
+		combinedParts = append(combinedParts, strings.TrimSpace(summary))
+	}
+	combinedText := strings.Join(combinedParts, " ")
+
+	text := strings.TrimSpace(strings.Join([]string{vendor, product, combinedText}, " "))
 	tier, label, infraMatched := MatchPriorityInfra(text)
 	huntURL, huntLabel, huntMatched := MatchHuntQuery(text)
 
 	v := HumanizeVendorName(vendor)
 	p := strings.TrimSpace(product)
-	combinedText := summary
-	if combinedText == "" {
-		combinedText = title
-	}
 	t := strings.ToLower(strings.Join([]string{v, p, combinedText}, " "))
 
-	if v == "" {
+	// Extract WordPress plugin/theme name even when vendor is already set by CNA
+	if (v == "" || v == "WordPress") && p == "" {
 		if m := wpPlugin1Re.FindStringSubmatch(combinedText); len(m) > 1 {
 			v = "WordPress"
-			if p == "" {
-				p = strings.TrimSpace(m[1])
-			}
+			p = strings.TrimSpace(m[1])
 		} else if m := wpPlugin2Re.FindStringSubmatch(combinedText); len(m) > 1 {
 			v = "WordPress"
-			if p == "" {
-				p = strings.TrimSpace(m[1])
+			p = strings.TrimSpace(m[1])
+		}
+	}
+
+	// Dedicated advisory package extractors (Red Hat RHSA, Ubuntu USN, Debian DSA)
+	if p == "" && (v == "Red Hat" || strings.Contains(strings.ToLower(combinedText), "rhsa-")) {
+		if m := rhsaPkgRe.FindStringSubmatch(combinedText); len(m) > 1 {
+			if v == "" {
+				v = "Red Hat"
 			}
+			p = mapRHSAProduct(m[1])
+		}
+	}
+	if p == "" && (v == "Ubuntu" || strings.Contains(strings.ToLower(combinedText), "usn-")) {
+		if m := usnPkgRe.FindStringSubmatch(combinedText); len(m) > 1 {
+			if v == "" {
+				v = "Ubuntu"
+			}
+			p = HumanizeVendorName(m[1])
+		}
+	}
+	if p == "" && (v == "Debian" || strings.Contains(strings.ToLower(combinedText), "dsa-")) {
+		if m := dsaPkgRe.FindStringSubmatch(combinedText); len(m) > 1 {
+			if v == "" {
+				v = "Debian"
+			}
+			p = HumanizeVendorName(m[1])
 		}
 	}
 
@@ -977,6 +1172,29 @@ func ClassifyRadarItem(vendor, product, title, summary string) Meta {
 		}
 	}
 
+	// Normalize HPE into HPE Networking vs HPE Servers
+	if v == "HPE" || v == "HPE Networking" || v == "HPE Servers" {
+		hv, hp := ClassifyHPE(t)
+		v = hv
+		if p == "" {
+			p = hp
+		}
+	}
+
+	// When vendor is already known (e.g. CNA / feed / ref), still fill missing product consistently
+	if v != "" && p == "" {
+		if named := extractVendorNamedProduct(v, combinedText); named != "" {
+			p = named
+		} else {
+			for _, r := range vendorRules {
+				if strings.EqualFold(r.vendor, v) {
+					p = r.prodFn(t)
+					break
+				}
+			}
+		}
+	}
+
 	if v == "" {
 		for _, pat := range descFallbackRes {
 			if m := pat.FindStringSubmatch(combinedText); len(m) > 1 {
@@ -986,6 +1204,10 @@ func ClassifyRadarItem(vendor, product, title, summary string) Meta {
 				}
 			}
 		}
+	}
+
+	if p != "" && v != "" && strings.EqualFold(p, v) {
+		p = ""
 	}
 
 	isCloud := cloudRe.MatchString(t)

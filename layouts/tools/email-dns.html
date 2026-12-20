@@ -7,11 +7,11 @@
       <a href="{{ "/tools/email-analyzer/" | relURL }}" class="badge badge-muted">Email Header Analyzer →</a>
     </div>
     <h1>Email DNS Security Auditor</h1>
-    <p>Live check for <strong>MX, SPF (with recursive DNS lookup counter), DKIM selectors, DMARC, MTA-STS, TLS-RPT &amp; BIMI</strong> — graded A–F with clear posture hints and remediation fixes.</p>
+    <p>Live check for <strong>MX, SPF (recursive &amp; void lookup counters), DKIM key hygiene, DMARC alignment &amp; pass logic, MTA-STS, TLS-RPT, DANE/DNSSEC, BIMI &amp; DNSBL blocklists</strong> — graded A–F with inline ⓘ guide drawers and actionable fixes.</p>
   </div>
 
   <div class="privacy-banner privacy-live">
-    <strong>🌐 Data &amp; Privacy Disclosure:</strong> Clicking <em>Audit Domain</em> sends <strong>only the domain name</strong> (and optional DKIM selector) directly from your browser to Cloudflare's public DNS-over-HTTPS resolver (<code>cloudflare-dns.com</code>). <strong>Nothing is stored or logged by secnotes.</strong>
+    <strong>🌐 Data &amp; Privacy Disclosure:</strong> Clicking <em>Audit Domain</em> sends <strong>only the domain name</strong> (and optional DKIM selector) directly from your browser to Cloudflare's public DNS-over-HTTPS resolver (<code>cloudflare-dns.com</code>). The optional <em>Check Threat Feeds</em> button queries same-origin <code>/api/intel</code> on demand. <strong>Nothing is stored or logged by secnotes.</strong>
   </div>
 
   <div class="tool-card-panel">

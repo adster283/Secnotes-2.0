@@ -577,7 +577,7 @@ export async function runRadarBatchAdvisories(env) {
   const nowIso = new Date().toISOString();
   const settled = await Promise.allSettled(
     VENDOR_CERT_FEEDS.map(async (f) => {
-      const maxItems = f.id === "cisa-adv" ? 12 : 5;
+      const maxItems = (f.id === "cisa-adv" || f.id === "redhat") ? 12 : 5;
       const res = await fetchConditionalFeed(f.id, f.url, env, { maxItems, timeoutMs: 4500 });
       return { feed: f, res };
     })
@@ -594,7 +594,7 @@ export async function runRadarBatchAdvisories(env) {
     if (res.status === "not_modified") notModifiedCount += 1;
 
     let keptForFeed = 0;
-    const perFeedCap = feed.id === "cisa-adv" ? 6 : 5;
+    const perFeedCap = feed.id === "redhat" ? 10 : feed.id === "cisa-adv" ? 6 : 5;
     for (const item of res.items || []) {
       if (isCisaMetaRollup(feed.id, item.title)) continue;
       if (keptForFeed >= perFeedCap) break;
@@ -620,7 +620,7 @@ export async function runRadarBatchAdvisories(env) {
         publishedAt: item.publishedAt,
         date: item.date,
         isFresh48h: isFreshHours(item.publishedAt, 48),
-        vendorProject: feed.vendor || meta.vendor,
+        vendorProject: meta.vendor || feed.vendor,
         ...meta
       });
     }

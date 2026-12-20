@@ -130,4 +130,4 @@ go test -race ./...
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o secnotes ./cmd/secnotes
 ```
 
-See [`docs/api-contract.md`](docs/api-contract.md) for the complete `/api/*` contract (shared by both Cloudflare Worker and Go single-binary/Docker) and [`SECURITY.md`](SECURITY.md) for the threat model.
+See [`docs/api-contract.md`](docs/api-contract.md) for the complete `/api/*` contract (shared by both Cloudflare Worker and Go single-binary/Docker), [`SECURITY.md`](SECURITY.md) for the threat model, and [`SECURITY-MAINTENANCE.md`](SECURITY-MAINTENANCE.md) for ongoing security patching and hosting maintenance checklists.
